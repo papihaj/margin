@@ -1,0 +1,6 @@
+data/
+my-cards/
+build/
+test-output/
+decisions.tsv
+node_modules/

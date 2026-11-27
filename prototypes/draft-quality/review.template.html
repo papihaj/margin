@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Draft quality review</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 18px; background: #6b6a66; color: #f4f1e8; font: 14px/1.4 system-ui, sans-serif; }
+  #card { width: 340px; height: 224px; box-sizing: border-box; position: relative; overflow: hidden; border-radius: 4px; color: #23222a; cursor: pointer;
+    background: linear-gradient(#0000 43px, #c9483f 43px 45px, #0000 45px), repeating-linear-gradient(#0000 0 23px, #a9c4dd 23px 24px) 0 21px, #fbf6e6;
+    box-shadow: 0 3px 0 #e9e2cc, 0 8px 18px #0006; font-family: "Bradley Hand", "Noteworthy", cursive; }
+  #source { position: absolute; left: 14px; right: 14px; top: 17px; font: 11px system-ui, sans-serif; color: #77736a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #text { position: absolute; left: 18px; right: 18px; top: 46px; bottom: 8px; font-size: 19px; line-height: 24px; overflow: hidden; }
+  .bar { width: 560px; max-width: 92vw; }
+  kbd { border: 1px solid #cfcabd; border-radius: 3px; padding: 0 5px; }
+  #detail { white-space: pre-wrap; background: #0003; padding: 10px; border-radius: 4px; max-height: 32vh; overflow: auto; }
+</style>
+<div class="bar" id="head"></div>
+<div id="card"><div id="source"></div><div id="text"></div></div>
+<div class="bar" id="mine"></div>
+<div class="bar"><kbd>space</kbd> flip <kbd>1</kbd> keep <kbd>2</kbd> edit <kbd>3</kbd> discard <kbd>v</kbd> other variant <kbd>&larr;</kbd><kbd>&rarr;</kbd> highlight <kbd>s</kbd> passage and judge <kbd>e</kbd> export</div>
+<div class="bar" id="detail" hidden></div>
+<script>
+const { highlights, cards, verdicts } = /*DATA*/null;
+const KEY = "draft-quality:" + cards.map((c) => c.question).join("").length;
+const RATINGS = { 1: "keep", 2: "edit", 3: "discard" };
+const ratings = JSON.parse(localStorage.getItem(KEY) || "{}");
+const view = { index: 0, variant: "A", back: false, detail: false, exported: "" };
+const $ = (id) => document.getElementById(id);
+const current = () => cards.find((c) => c.highlight === highlights[view.index].id && c.variant === view.variant);
+
+function render() {
+  const h = highlights[view.index], c = current();
+  $("head").textContent = `Highlight ${view.index + 1} of ${highlights.length}: "${h.text}"  |  Variant ${view.variant}  |  ${view.back ? "back" : "front"}`;
+  $("source").textContent = h.title;
+  $("text").textContent = view.back ? c.answer : c.question;
+  const done = cards.filter((x) => ratings[x.id]).length;
+  $("mine").textContent = `Your rating: ${ratings[c.id] || "none"}  |  rated ${done} of ${cards.length}`;
+  const v = verdicts[c.id];
+  $("detail").hidden = !view.detail && !view.exported;
+  $("detail").textContent = view.exported || `Judge: ${v.verdict}${v.supported ? "" : " (unsupported answer)"}. ${v.reason}\nType: ${c.type}\nFailed checks: ${c.failed.join(", ") || "none"}\n\n${h.context}`;
+}
+
+function summary() {
+  const lines = ["variant keep edit discard unrated"];
+  for (const variant of ["A", "B"]) {
+    const set = cards.filter((c) => c.variant === variant);
+    lines.push([variant, ...["keep", "edit", "discard"].map((r) => set.filter((c) => ratings[c.id] === r).length), set.filter((c) => !ratings[c.id]).length].join(" "));
+  }
+  return lines.join("\n") + "\nA = one direct pass. B = candidates, critique, pick.\n\n" + JSON.stringify(ratings, null, 1);
+}
+
+const move = (step) => Object.assign(view, { index: (view.index + step + highlights.length) % highlights.length, back: false });
+const ACTIONS = {
+  " ": () => (view.back = !view.back),
+  v: () => Object.assign(view, { variant: view.variant === "A" ? "B" : "A", back: false }),
+  s: () => (view.detail = !view.detail),
+  e: () => { view.exported = summary(); navigator.clipboard?.writeText(view.exported).catch(() => {}); },
+  ArrowRight: () => move(1),
+  ArrowLeft: () => move(-1),
+};
+for (const [key, rating] of Object.entries(RATINGS)) {
+  ACTIONS[key] = () => { ratings[current().id] = rating; localStorage.setItem(KEY, JSON.stringify(ratings)); };
+}
+addEventListener("keydown", (event) => {
+  const action = ACTIONS[event.key];
+  if (!action || event.metaKey || event.ctrlKey) return;
+  event.preventDefault();
+  if (event.key !== "e") view.exported = "";
+  action();
+  render();
+});
+$("card").addEventListener("click", () => { ACTIONS[" "](); render(); });
+render();
+</script>

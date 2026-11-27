@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Learn in the browser</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap">
+<style>body{margin:0}a{color:#1f4f8f}a:hover{color:#143561}</style>
+</helmet>
+<div style="width: 1280px; height: 860px; box-sizing: border-box; display: flex; flex-direction: column; background: #26282c; font-family: system-ui, sans-serif; color: #1c1d20">
+
+  <nav aria-label="Prototype flows" style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 20px; color: #e7e8ea; font-size: 13px">
+    <span style="margin-right: 8px">Prototype</span>
+    <sc-for list="{{ flows }}" as="flow" hint-placeholder-count="5">
+      <button onClick="{{ flow.pick }}" aria-pressed="{{ flow.on }}" style="{{ flow.style }}">{{ flow.label }}</button>
+    </sc-for>
+  </nav>
+
+  <div style="position: relative; height: 744px; overflow: hidden; background: #5f6f7a">
+
+    <div style="position: absolute; left: 24px; top: 16px; width: 1232px; height: 712px; border-radius: 10px; overflow: hidden; background: #ffffff; box-shadow: 0 18px 44px rgba(0,0,0,0.35); display: flex; flex-direction: column">
+      <div style="height: 38px; background: #dfe1e5; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 12px">
+        <span style="width: 11px; height: 11px; border-radius: 6px; background: #8d9096"></span>
+        <span style="width: 11px; height: 11px; border-radius: 6px; background: #a9acb2"></span>
+        <span style="width: 11px; height: 11px; border-radius: 6px; background: #c3c5ca"></span>
+        <span style="margin-left: 14px; align-self: flex-end; background: #ffffff; border-radius: 8px 8px 0 0; padding: 7px 16px">Designing tools an agent can use</span>
+      </div>
+      <div style="height: 38px; border-bottom: 1px solid #e2e3e6; display: flex; align-items: center; padding: 0 16px">
+        <span style="background: #f0f1f3; border-radius: 14px; padding: 5px 14px; font-size: 12px; color: #4b4e55; width: 520px">fieldnotes.example/agent-tools</span>
+      </div>
+
+      <div style="flex-grow: 1; display: flex; min-height: 0">
+        <article style="flex-grow: 1; min-width: 0; position: relative; overflow: hidden; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.6">
+          <div style="{{ columnStyle }}">
+            <div style="font-family: system-ui, sans-serif; font-size: 12px; color: #5d6068">Field Notes (a made-up blog)</div>
+            <h1 style="margin: 4px 0 14px; font-size: 32px; line-height: 1.2; font-weight: 600">Designing tools an agent can actually use</h1>
+            <p style="margin: 0 0 14px">An agent does its work through tools. Each <span style="{{ captureStyle }}">tool call</span> is a small bet: the model picks a name, fills in the arguments, and waits to see what comes back.</p>
+            <p style="margin: 0 0 14px">Most failures start before the call runs. When two tools sound alike, the model has to guess between them. A <span style="{{ recallStyle }}">clear, specific tool name</span> removes the guess, much as a good function name does for a new teammate.</p>
+            <p style="margin: 0 0 14px">What comes back matters as much. A long, noisy result fills the <span style="{{ exploreStyle }}">context window</span>, and the model has less room for the next step. Return the few fields the agent needs.</p>
+            <p style="margin: 0 0 14px">Errors deserve the same care. A message that says what to try next lets the agent recover on its own instead of repeating the call.</p>
+            <p style="margin: 0">Larger systems hand whole jobs to a subagent, which works in a fresh context and reports back.</p>
+          </div>
+
+          <sc-if value="{{ aTab }}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{ openA }}" aria-label="Open a saved card related to this paragraph" style="position: absolute; right: 300px; top: 188px; width: 54px; height: 38px; border: 1px solid #8fa3c8; border-radius: 3px; cursor: pointer; background: linear-gradient(#ffffff 0 11px, #d92d35 11px 13px, #ffffff 13px); box-shadow: 0 2px 0 #b8c4da, 0 4px 10px rgba(0,0,0,0.22); transform: rotate(3deg)"></button>
+          </sc-if>
+        </article>
+
+        <sc-if value="{{ explorePanel }}" hint-placeholder-val="{{ false }}">
+          <aside style="width: 360px; border-left: 1px solid #d8dade; background: #f7f7f8; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.5">
+            <div style="font-weight: 600">context window</div>
+            <sc-if value="{{ e1 }}">
+              <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 12px; color: #55585f">From this page</span><span>The room the model has to work in. A long tool result uses it up and leaves less for the next step.</span></div>
+              <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 12px; color: #55585f">From your cards</span><span>Subagent: it works in a fresh context and reports back.</span></div>
+            </sc-if>
+            <sc-if value="{{ e2 }}">
+              <div style="font-weight: 600">One level deeper: why is the room limited?</div>
+              <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 12px; color: #8a3b12">Generated, not from your sources</span><span>The model reads everything in the window on each step, and it can only take in a fixed amount at once.</span></div>
+            </sc-if>
+            <sc-if value="{{ e3 }}">
+              <div>That is two levels. This looks worth its own session.</div>
+            </sc-if>
+            <sc-if value="{{ e4 }}">
+              <div style="font-weight: 600">Before you go</div>
+              <div>In your own words, why does a noisy tool result hurt the next step?</div>
+              <div style="color: #55585f">Say it to yourself, then rate it. No typing.</div>
+            </sc-if>
+          </aside>
+        </sc-if>
+
+        <sc-if value="{{ listPanel }}" hint-placeholder-val="{{ false }}">
+          <aside style="width: 360px; border-left: 1px solid #d8dade; background: #eef3fc; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; font-size: 13px">
+            <div>Cards that connect to this page</div>
+            <button onClick="{{ openC }}" style="text-align: left; border: 1px solid #b8c4da; border-radius: 4px; cursor: pointer; padding: 10px 14px 14px; min-height: 118px; background: linear-gradient(#ffffff 0 29px, #d92d35 29px 31px, #ffffff 31px); box-shadow: 0 3px 8px rgba(0,0,0,0.18); display: flex; flex-direction: column; gap: 14px; color: #14213d">
+              <span style="font-size: 11px; color: #556080">matches "clear, specific tool name"</span>
+              <span style="font-family: Kalam, cursive; font-size: 17px; line-height: 1.35">{{ cText }}</span>
+            </button>
+            <div style="border-radius: 4px; padding: 10px 14px 14px; min-height: 118px; background: linear-gradient(#ffffff 0 29px, #d92d35 29px 31px, #ffffff 31px); box-shadow: 0 3px 8px rgba(0,0,0,0.18); display: flex; flex-direction: column; gap: 14px">
+              <span style="font-size: 11px; color: #556080">matches "subagent"</span>
+              <span style="font-family: Kalam, cursive; font-size: 17px; line-height: 1.35">How is a subagent also a tool call?</span>
+            </div>
+          </aside>
+        </sc-if>
+      </div>
+    </div>
+
+    <sc-if value="{{ stackResting }}" hint-placeholder-val="{{ true }}">
+      <div role="img" aria-label="Card stack resting in the corner" style="{{ stackStyle }}">
+        <sc-if value="{{ stackWords }}" hint-placeholder-val="{{ true }}">
+          <span style="position: absolute; left: 18px; top: 22px; font-size: 11px; color: #556080">How memory works · saved 2 weeks ago</span>
+          <span style="position: absolute; left: 18px; right: 18px; top: 52px; font-family: Kalam, cursive; font-size: 19px; line-height: 1.4; color: #14213d">Why does a gap between reviews help you remember?</span>
+        </sc-if>
+        <sc-if value="{{ pencil }}" hint-placeholder-val="{{ false }}">
+          <span style="position: absolute; right: 0; top: 0; width: 0; height: 0; border-top: 28px solid #6d6f78; border-left: 28px solid transparent; border-radius: 0 8px 0 0"></span>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ pointer }}" hint-placeholder-val="{{ false }}">
+      <svg aria-hidden="true" viewBox="0 0 20 24" style="position: absolute; right: 2px; bottom: 2px; width: 20px; height: 24px"><path d="M2 2v18l5-4 3 7 4-2-3-6h7z" fill="#14213d" stroke="#ffffff" stroke-width="1.5"/></svg>
+    </sc-if>
+
+    <sc-if value="{{ draftCard }}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; right: 30px; bottom: 30px; width: 340px; height: 224px; box-sizing: border-box; border: 1px solid #b8c4da; border-radius: 8px; transform: rotate(-2deg); background: linear-gradient(#ffffff 0 43px, #d92d35 43px 45px, #ffffff 45px); box-shadow: 0 12px 28px rgba(0,0,0,0.35); padding: 16px 20px; display: flex; flex-direction: column; gap: 26px; color: #14213d">
+        <span style="font-size: 11px; color: #556080">Field Notes · just now · draft</span>
+        <span style="font-family: Kalam, cursive; font-size: 20px; line-height: 1.4">Why is each tool call a bet for the model?</span>
+        <span style="position: absolute; right: 0; top: 0; width: 0; height: 0; border-top: 30px solid #6d6f78; border-left: 30px solid transparent"></span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ peek }}" hint-placeholder-val="{{ true }}">
+      <button onClick="{{ takeB }}" aria-label="Take the related card" style="position: absolute; right: 52px; bottom: 236px; width: 270px; height: 74px; border: 1px solid #b8c4da; cursor: pointer; text-align: left; padding: 10px 16px; border-radius: 4px; transform: rotate(-4deg); background: linear-gradient(#ffffff 0 33px, #d92d35 33px 35px, #ffffff 35px); box-shadow: 0 8px 22px rgba(0,0,0,0.4); display: flex; flex-direction: column; gap: 14px; color: #14213d">
+        <span style="font-size: 11px; color: #556080">connects to what you're reading</span>
+        <span style="font-family: Kalam, cursive; font-size: 18px">tool names</span>
+      </button>
+    </sc-if>
+
+    <sc-if value="{{ bigCard }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ flip }}" aria-label="Flip the card" style="{{ bigCardStyle }}">
+        <span style="font-size: 11px; color: #556080">Agent basics · saved 3 weeks ago</span>
+        <span style="font-family: Kalam, cursive; font-size: 20px; line-height: 1.4">{{ cardText }}</span>
+        <sc-if value="{{ flipped }}" hint-placeholder-val="{{ false }}">
+          <span style="font-size: 11px; color: #556080; margin-top: auto">Seen while reading. Not counted as a review. 1 if you had forgotten.</span>
+        </sc-if>
+      </button>
+    </sc-if>
+  </div>
+
+  <div style="height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 20px; color: #e7e8ea; font-size: 13px">
+    <span style="flex-grow: 1">{{ caption }}</span>
+    <sc-for list="{{ keys }}" as="key" hint-placeholder-count="2">
+      <button onClick="{{ key.press }}" style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid #8c9098; border-bottom-width: 3px; background: #35383e; color: #ffffff; font-size: 13px; cursor: pointer">{{ key.label }}</button>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["recallA","recallB","recallC","capture","explore","corner"],"default":"recallB"},"step":{"editor":"int","default":0,"min":0,"max":5},"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  state = { mode: null, step: null };
+
+  renderVals() {
+    const mode = this.state.mode ?? this.props.mode ?? 'recallB';
+    const step = this.state.step ?? Number(this.props.step ?? 0);
+    const go = (next) => () => this.setState({ mode, step: next });
+    const key = (label, next) => ({ label, press: go(next) });
+    const rate = [key('1 forgot', 3), key('esc put back', 3)];
+
+    const screens = {
+      recallA: [
+        { caption: 'A phrase you have a card on gets a pencil underline and a paper tab in the margin.', keys: [key('⌥R open card', 1)] },
+        { caption: 'The question opens beside the sentence that matched.', keys: [key('space flip', 2), key('esc dismiss', 3)] },
+        { caption: 'The answer. Reading it here does not change the schedule.', keys: rate },
+        { caption: 'Dismissed. The page is plain again.', keys: [key('replay', 0)] }
+      ],
+      recallB: [
+        { caption: 'The page is untouched. One card edges out of the stack as the matching paragraph comes into view.', keys: [key('⌥R take card', 1), key('scroll on', 3)] },
+        { caption: 'You took it. Only now does the page show which phrase matched.', keys: [key('space flip', 2), key('esc put back', 3)] },
+        { caption: 'The answer. Reading it here does not change the schedule.', keys: rate },
+        { caption: 'The card slid back into the stack. Nothing to clear.', keys: [key('replay', 0)] }
+      ],
+      recallC: [
+        { caption: 'Nothing appears while you read.', keys: [key('⌥R what do I know about this?', 1)] },
+        { caption: 'The side panel lists up to two connected cards.', keys: [key('enter open first', 2), key('esc close', 0)] },
+        { caption: 'Question first.', keys: [key('space flip', 3), key('esc close', 0)] },
+        { caption: 'Answer.', keys: [key('esc close', 0)] }
+      ],
+      capture: [
+        { caption: 'You highlighted "tool call". Nothing happens until you press a key.', keys: [key('⌥S save', 1)] },
+        { caption: 'A draft with a pencil corner shows briefly above the stack.', keys: [key('enter keep', 2), key('wait 3 seconds', 3)] },
+        { caption: 'Kept. The stack is one card thicker.', keys: [key('replay', 0)] },
+        { caption: 'Ignored drafts join the stack and keep the pencil corner.', keys: [key('replay', 0)] }
+      ],
+      corner: [
+        { caption: 'The stack is out of sight, so nothing covers your page.', keys: [key('move pointer to the corner', 1)] },
+        { caption: 'Touching the bottom right corner slides the stack in.', keys: [key('move away', 0)] }
+      ],
+      explore: [
+        { caption: 'You highlighted "context window" because it is confusing.', keys: [key('⌥E explore', 1)] },
+        { caption: 'A tiny answer: this page first, then your cards.', keys: [key('enter go deeper', 2), key('esc leave', 4)] },
+        { caption: 'Second level. Anything generated is labelled.', keys: [key('enter go deeper', 3), key('esc leave', 4)] },
+        { caption: 'After two levels it suggests a separate session.', keys: [key('esc leave', 4)] },
+        { caption: 'On the way out it asks you to explain it back.', keys: [key('1 not yet', 5), key('2 got it', 5)] },
+        { caption: 'Panel closed.', keys: [key('replay', 0)] }
+      ]
+    };
+    const current = screens[mode][Math.min(step, screens[mode].length - 1)];
+
+    const labels = [
+      ['recallA', 'A. Pencil mark'], ['recallB', 'B. Stack stirs'], ['recallC', 'C. Ask'],
+      ['capture', 'Capture ⌥S'], ['explore', 'Explore ⌥E'], ['corner', 'Corner']
+    ];
+    const flows = labels.map(([id, label]) => ({
+      label,
+      on: id === mode,
+      pick: () => this.setState({ mode: id, step: 0 }),
+      style: 'min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #8c9098; cursor: pointer; font-size: 13px; ' +
+        (id === mode ? 'background: #ffffff; color: #1c1d20' : 'background: transparent; color: #e7e8ea')
+    }));
+
+    const mark = 'border-bottom: 2px dashed #4f515c; padding-bottom: 1px';
+    const selected = 'background: #b9d3f7';
+    const aOpen = mode === 'recallA' && (step === 1 || step === 2);
+    const bOpen = mode === 'recallB' && (step === 1 || step === 2);
+    const stackBase = 'position: absolute; right: 22px; bottom: 16px; width: 340px; height: 224px; box-sizing: border-box; border: 1px solid #b8c4da; border-radius: 8px; background: linear-gradient(#ffffff 0 42px, #d92d35 42px 44px, #ffffff 44px 69px, #a7c5f2 69px 70px, #ffffff 70px 95px, #a7c5f2 95px 96px, #ffffff 96px 121px, #a7c5f2 121px 122px, #ffffff 122px 147px, #a7c5f2 147px 148px, #ffffff 148px 173px, #a7c5f2 173px 174px, #ffffff 174px 199px, #a7c5f2 199px 200px, #ffffff 200px); box-shadow: -1px -4px 0 #9fb0d0, -2px -8px 0 #ffffff, -3px -12px 0 #9fb0d0, -4px -16px 0 #ffffff';
+    const flipped = (aOpen && step === 2) || (bOpen && step === 2);
+    const question = 'Why do clear names matter so much for a tool call?';
+    const answer = 'The name is what the model chooses by. If names are vague or alike, it has to guess.';
+    const cardBase = 'position: absolute; width: 340px; height: 224px; box-sizing: border-box; border: 1px solid #b8c4da; border-radius: 8px; cursor: pointer; text-align: left; padding: 16px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 26px; color: #14213d; background: linear-gradient(#ffffff 0 43px, #d92d35 43px 45px, #ffffff 45px); box-shadow: 0 14px 34px rgba(0,0,0,0.38); ';
+    const explorePanel = mode === 'explore' && step >= 1 && step <= 4;
+    const listPanel = mode === 'recallC' && step >= 1;
+    const narrow = explorePanel || listPanel;
+
+    return {
+      flows,
+      caption: current.caption,
+      keys: current.keys,
+      columnStyle: 'width: 600px; max-width: calc(100% - 64px); margin: 0 auto; padding-top: 24px' + (narrow ? '' : '; transform: translateX(-60px)'),
+      captureStyle: mode === 'capture' && step === 0 ? selected : '',
+      exploreStyle: mode === 'explore' && step <= 4 ? selected : '',
+      recallStyle: (mode === 'recallA' && step < 3) || bOpen || listPanel ? mark : '',
+      aTab: mode === 'recallA' && step === 0,
+      openA: go(1),
+      explorePanel,
+      e1: mode === 'explore' && step === 1,
+      e2: mode === 'explore' && step === 2,
+      e3: mode === 'explore' && step === 3,
+      e4: mode === 'explore' && step === 4,
+      listPanel,
+      openC: go(2),
+      cText: mode === 'recallC' && step === 3 ? answer : question,
+      stackResting: !bOpen && !narrow && !(mode === 'corner' && step === 0),
+      stackWords: !(aOpen || (mode === 'capture' && step === 1)),
+      pointer: mode === 'corner' && step === 1,
+      pencil: mode === 'capture' && step === 3,
+      draftCard: mode === 'capture' && step === 1,
+      peek: mode === 'recallB' && step === 0,
+      takeB: go(1),
+      bigCard: aOpen || bOpen,
+      bigCardStyle: cardBase + (aOpen ? 'right: 52px; top: 250px; transform: rotate(1.5deg)' : 'right: 30px; bottom: 30px'),
+      cardText: flipped ? answer : question,
+      flipped,
+      flip: go(step === 1 ? 2 : 1),
+      stackStyle: stackBase + (mode === 'capture' && (step === 2 || step === 3) ? ', -5px -20px 0 #9fb0d0' : '') + ', 0 -6px 22px rgba(11,19,43,0.35)'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+[
+ {"id":"namespacing","page":"tools","url":"https://www.anthropic.com/engineering/writing-tools-for-agents","lines":[76,79],"text":"Namespacing","probe":"bare term"},
+ {"id":"tool-errors","page":"tools","url":"https://www.anthropic.com/engineering/writing-tools-for-agents","lines":[80,80],"text":"call the right tools with the wrong parameters","probe":"phrase"},
+ {"id":"response-format","page":"tools","url":"https://www.anthropic.com/engineering/writing-tools-for-agents","lines":[83,85],"text":"response_format","probe":"identifier"},
+ {"id":"routing","page":"agents","url":"https://www.anthropic.com/engineering/building-effective-agents","lines":[37,40],"text":"Routing","probe":"bare term"},
+ {"id":"orchestrator","page":"agents","url":"https://www.anthropic.com/engineering/building-effective-agents","lines":[57,60],"text":"Orchestrator-workers","probe":"comparison","saved":["Parallelization: an LLM workflow that runs pre-defined subtasks at the same time and combines the results."]},
+ {"id":"study-phase","page":"spacing","url":"https://en.wikipedia.org/wiki/Spacing_effect","lines":[25,27],"text":"study-phase retrieval","probe":"theory"},
+ {"id":"retrieval-effort","page":"spacing","url":"https://en.wikipedia.org/wiki/Spacing_effect","lines":[31,33],"text":"retrieval effort hypothesis","probe":"connectable","saved":["Study-phase retrieval: the second presentation works because it makes you retrieve and elaborate the first memory."]},
+ {"id":"heuristic-cache","page":"caching","url":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching","lines":[37,43],"text":"heuristic caching","probe":"mechanism"},
+ {"id":"no-cache","page":"caching","url":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching","lines":[105,108],"text":"no-cache","probe":"easily confused term"},
+ {"id":"header-soup","page":"caching","url":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching","lines":[24,24],"text":"proxy-revalidate","probe":"code only, thin context"},
+ {"id":"idle-30s","page":"workers","url":"https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle","lines":[50,55],"text":"30 seconds of inactivity","probe":"bare fact, reason not stated"},
+ {"id":"globals","page":"workers","url":"https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle","lines":[57,58],"text":"global variables","probe":"consequence"}
+]

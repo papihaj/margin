@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Designing tools an agent can actually use</title>
+<style>
+  body { margin: 0; background: #fff; color: #1c2333; font: 19px/1.65 "Iowan Old Style", Georgia, serif; }
+  .try { padding: 14px 24px; border-bottom: 2px solid #d92d35; background: #eef3fc; font: 14px/1.6 "Avenir Next", Avenir, -apple-system, system-ui, sans-serif; }
+  .try kbd { border: 1px solid #b8c4da; border-radius: 4px; padding: 0 6px; background: #fff; font-family: inherit; }
+  article { max-width: 640px; margin: 0 auto; padding: 36px 24px 55vh; }
+  .by { color: #556080; font: 13px -apple-system, system-ui, sans-serif; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 6px 0 22px; }
+  h2 { margin: 38px 0 8px; font-size: 23px; }
+  a { color: #1d57c9; }
+</style>
+</head>
+<body>
+<div class="try">
+  <strong>Try it.</strong> Click the <strong>Learn</strong> button in your browser's toolbar or extensions menu to turn it on for this tab.
+  Highlight <em>context window</em>, then click <strong>Save card</strong> to make a card.
+  With Learn off, <kbd>⌥S</kbd> still saves the highlight.
+</div>
+<article>
+  <div class="by">Field Notes, a made-up blog for testing Learn</div>
+  <h1>Designing tools an agent can actually use</h1>
+  <p>An agent does its work through tools. Each tool call is a small bet: the model picks a name, fills in the arguments, and waits to see what comes back.</p>
+  <p>The bet is usually lost before anything runs. A model reads a list of options and has to commit to one of them using only what the list says.</p>
+  <h2>Names carry the choice</h2>
+  <p>When two tools sound alike, the model has to guess between them. A clear, specific tool name removes the guess, much as a good function name does for a new teammate.</p>
+  <p>Descriptions help too. Say when to use the tool, and say when something else is the better pick.</p>
+  <h2>Results take up room</h2>
+  <p>What comes back matters as much. A long, noisy result fills the context window, and the model has less room for the next step. Return the few fields the agent needs.</p>
+  <p>If a result must be large, offer a short form by default and a detailed form when the agent asks for it.</p>
+  <h2>Errors are instructions</h2>
+  <p>Errors deserve the same care. A message that says what to try next lets the agent recover on its own instead of repeating the call.</p>
+  <h2>Handing off whole jobs</h2>
+  <p>Larger systems hand whole jobs to a subagent, which works in a fresh context and reports back. The main agent sees only the report, so its own context stays small.</p>
+</article>
+</body>
+</html>

@@ -1,0 +1,96 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-26T21:12:55Z"
+  },
+  "title": "Learn browser recall mocks",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 860,
+      "title": "Try everything: switch flows at the top",
+      "is_interactive": true
+    },
+    "RecallA.dc.html": {
+      "x": 0,
+      "y": 1220,
+      "w": 1280,
+      "h": 860,
+      "title": "A. Pencil mark in the page",
+      "is_interactive": true
+    },
+    "RecallB.dc.html": {
+      "x": 1360,
+      "y": 1220,
+      "w": 1280,
+      "h": 860,
+      "title": "B. The stack stirs",
+      "is_interactive": true
+    },
+    "RecallC.dc.html": {
+      "x": 2720,
+      "y": 1220,
+      "w": 1280,
+      "h": 860,
+      "title": "C. Only when you ask",
+      "is_interactive": true
+    },
+    "Capture.dc.html": {
+      "x": 0,
+      "y": 2440,
+      "w": 1280,
+      "h": 860,
+      "title": "Capture with ⌥S",
+      "is_interactive": true
+    },
+    "Explore.dc.html": {
+      "x": 1360,
+      "y": 2440,
+      "w": 1280,
+      "h": 860,
+      "title": "Explore with ⌥E",
+      "is_interactive": true
+    },
+    "Corner.dc.html": {
+      "x": 2720,
+      "y": 2440,
+      "w": 1280,
+      "h": 860,
+      "title": "The flashcard corner",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "RecallA.dc.html",
+    "RecallB.dc.html",
+    "RecallC.dc.html",
+    "Capture.dc.html",
+    "Explore.dc.html",
+    "Corner.dc.html"
+  ],
+  "notes": {
+    "recallRow": {
+      "x": 0,
+      "y": 960,
+      "text": "While you read, a saved card comes back",
+      "kind": "title1",
+      "maxW": 4000
+    },
+    "flowRow": {
+      "x": 0,
+      "y": 2180,
+      "text": "Capture, explore and the corner",
+      "kind": "title1",
+      "maxW": 4000
+    }
+  },
+  "designSystems": []
+}

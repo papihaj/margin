@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="content-security-policy" content="default-src 'self'">
+<title>Learn: your card stack</title>
+<link rel="stylesheet" href="/stack.css">
+</head>
+<body>
+<p id="where">This is your card stack. In the Mac app it floats over your other windows. <a href="/cards">See all cards</a></p>
+<main id="stage" aria-live="polite">
+  <div id="floating"></div>
+  <button id="pile" type="button" aria-label="Take the top card">
+    <span id="sheet">
+      <span id="pile-text"></span>
+    </span>
+  </button>
+  <button id="unsaved" type="button" class="key main" hidden>Unsaved words. Show them</button>
+</main>
+<script src="/words.js"></script>
+<script src="/stack.js"></script>
+</body>
+</html>

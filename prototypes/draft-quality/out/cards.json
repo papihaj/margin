@@ -1,0 +1,774 @@
+[
+  {
+    "id": "namespacing:A1",
+    "highlight": "namespacing",
+    "variant": "A",
+    "run": 1,
+    "ms": 1769,
+    "apiMs": 1659,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why can grouping an AI agent's tools under common prefixes help when it has access to many of them?",
+    "answer": "It marks clearer boundaries between tools, helping the agent pick the right one at the right time instead of confusing overlapping or vague ones.",
+    "evidence": "Namespacing (grouping related tools under common prefixes) can help delineate boundaries between lots of tools",
+    "failed": []
+  },
+  {
+    "id": "namespacing:B1",
+    "highlight": "namespacing",
+    "variant": "B",
+    "run": 1,
+    "ms": 5543,
+    "apiMs": 5426,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why does grouping an AI agent's tools under shared name prefixes help when it has hundreds of them?",
+    "answer": "It marks boundaries between tools, so the agent is less confused by overlapping or vague ones and can better pick the right one.",
+    "evidence": "Namespacing (grouping related tools under common prefixes) can help delineate boundaries between lots of tools",
+    "failed": []
+  },
+  {
+    "id": "tool-errors:A1",
+    "highlight": "tool-errors",
+    "variant": "A",
+    "run": 1,
+    "ms": 2160,
+    "apiMs": 2030,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How can choosing which tools to build, and naming them well, lower an AI agent's risk of mistakes?",
+    "answer": "Names matching natural task subdivisions let fewer tools and descriptions fill the context, and shift agentic computation from context into tool calls.",
+    "evidence": "By selectively implementing tools whose names reflect natural subdivisions of tasks, you simultaneously reduce the number of tools and tool descriptions loaded into the agent’s context and offload agentic computation from the agent’s context back into the tool calls themselves.",
+    "failed": []
+  },
+  {
+    "id": "tool-errors:B1",
+    "highlight": "tool-errors",
+    "variant": "B",
+    "run": 1,
+    "ms": 6281,
+    "apiMs": 6131,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why does building tools around natural task subdivisions reduce an AI agent's mistakes?",
+    "answer": "The agent loads fewer tools and descriptions into its context, and work moves out of that context into the tool calls themselves.",
+    "evidence": "By selectively implementing tools whose names reflect natural subdivisions of tasks, you simultaneously reduce the number of tools and tool descriptions loaded into the agent’s context and offload agentic computation from the agent’s context back into the tool calls themselves. This reduces an agent’s overall risk of making mistakes.",
+    "failed": []
+  },
+  {
+    "id": "response-format:A1",
+    "highlight": "response-format",
+    "variant": "A",
+    "run": 1,
+    "ms": 2294,
+    "apiMs": 2135,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why might a tool let an agent choose between concise and detailed responses through a response_format setting?",
+    "answer": "Agents may need both readable names and technical identifiers, for example an ID required to trigger a later tool call.",
+    "evidence": "In some instances, agents may require the flexibility to interact with both natural language and technical identifiers outputs, if only to trigger downstream tool calls",
+    "failed": []
+  },
+  {
+    "id": "response-format:B1",
+    "highlight": "response-format",
+    "variant": "B",
+    "run": 1,
+    "ms": 7330,
+    "apiMs": 7194,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why let an agent switch a tool's output between concise and detailed using a response_format parameter?",
+    "answer": "Agents work better with natural language than cryptic IDs, yet sometimes need those IDs to make follow-up tool calls. The switch allows both.",
+    "evidence": "In some instances, agents may require the flexibility to interact with both natural language and technical identifiers outputs, if only to trigger downstream tool calls",
+    "failed": []
+  },
+  {
+    "id": "routing:A1",
+    "highlight": "routing",
+    "variant": "A",
+    "run": 1,
+    "ms": 1893,
+    "apiMs": 1812,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why can routing inputs to specialized tasks work better than handling every kind of input one way?",
+    "answer": "It separates concerns and allows more specialized prompts. Otherwise, optimizing for one kind of input can hurt performance on others.",
+    "evidence": "This workflow allows for separation of concerns, and building more specialized prompts. Without this workflow, optimizing for one kind of input can hurt performance on other inputs.",
+    "failed": []
+  },
+  {
+    "id": "routing:B1",
+    "highlight": "routing",
+    "variant": "B",
+    "run": 1,
+    "ms": 5510,
+    "apiMs": 5412,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "In an LLM app, why might one prompt tuned for every kind of input be worse than routing?",
+    "answer": "Tuning it for one kind of input can hurt performance on others. Routing separates concerns, so each kind can get its own focused prompt.",
+    "evidence": "Without this workflow, optimizing for one kind of input can hurt performance on other inputs.",
+    "failed": []
+  },
+  {
+    "id": "orchestrator:A1",
+    "highlight": "orchestrator",
+    "variant": "A",
+    "run": 1,
+    "ms": 1828,
+    "apiMs": 1753,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "connect",
+    "question": "Why does an orchestrator-workers workflow suit unpredictable tasks better than parallelization?",
+    "answer": "Its subtasks aren't pre-defined as in parallelization; a central LLM determines them based on the specific input.",
+    "evidence": "the key difference from parallelization is its flexibility—subtasks aren't pre-defined, but determined by the orchestrator based on the specific input.",
+    "failed": []
+  },
+  {
+    "id": "orchestrator:B1",
+    "highlight": "orchestrator",
+    "variant": "B",
+    "run": 1,
+    "ms": 6120,
+    "apiMs": 6036,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "connect",
+    "question": "Orchestrator-workers resembles parallelization in shape. What makes it more flexible?",
+    "answer": "Its subtasks aren't pre-defined as in parallelization; a central orchestrator decides them based on the specific input.",
+    "evidence": "the key difference from parallelization is its flexibility—subtasks aren't pre-defined, but determined by the orchestrator based on the specific input.",
+    "failed": []
+  },
+  {
+    "id": "study-phase:A1",
+    "highlight": "study-phase",
+    "variant": "A",
+    "run": 1,
+    "ms": 2213,
+    "apiMs": 1726,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Under study-phase retrieval theory, why does massed repetition give little benefit to memory?",
+    "answer": "The first memory trace is still active at the second presentation, so it is not retrieved or elaborated upon.",
+    "evidence": "Massed presentations do not yield advantages because the first trace is active at the time of the second, so it is not retrieved or elaborated upon.",
+    "failed": []
+  },
+  {
+    "id": "study-phase:B1",
+    "highlight": "study-phase",
+    "variant": "B",
+    "run": 1,
+    "ms": 6959,
+    "apiMs": 5398,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Under study-phase retrieval theory, why does back-to-back (massed) repetition add little benefit?",
+    "answer": "The first memory trace is still active at the second presentation, so it is not retrieved or elaborated upon.",
+    "evidence": "Massed presentations do not yield advantages because the first trace is active at the time of the second, so it is not retrieved or elaborated upon.",
+    "failed": []
+  },
+  {
+    "id": "retrieval-effort:A1",
+    "highlight": "retrieval-effort",
+    "variant": "A",
+    "run": 1,
+    "ms": 2780,
+    "apiMs": 1758,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "connect",
+    "question": "How could spacing out relearning strengthen memory, given that a repeat works by making you retrieve?",
+    "answer": "Spacing makes retrieval more effortful, which gives deeper processing of the item. Successful but effortful retrieval enhances memory.",
+    "evidence": "Spacing out the learning and relearning of items leads to a more effortful retrieval which provides for deeper processing of the item.",
+    "failed": []
+  },
+  {
+    "id": "retrieval-effort:B1",
+    "highlight": "retrieval-effort",
+    "variant": "B",
+    "run": 1,
+    "ms": 6115,
+    "apiMs": 5753,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why would relearning an item after a gap strengthen memory more than relearning it right away?",
+    "answer": "The gap makes successful retrieval take more effort, which leads to deeper processing of the item.",
+    "evidence": "Spacing out the learning and relearning of items leads to a more effortful retrieval which provides for deeper processing of the item.",
+    "failed": []
+  },
+  {
+    "id": "heuristic-cache:A1",
+    "highlight": "heuristic-cache",
+    "variant": "A",
+    "run": 1,
+    "ms": 1841,
+    "apiMs": 1753,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why might a browser reuse a response that has no Cache-Control header and was last changed long ago?",
+    "answer": "HTTP aims to cache as much as possible, and content unchanged for a long time is assumed likely to stay unchanged for a while.",
+    "evidence": "It is heuristically known that content which has not been updated for a full year will not be updated for some time after that.",
+    "failed": []
+  },
+  {
+    "id": "heuristic-cache:B1",
+    "highlight": "heuristic-cache",
+    "variant": "B",
+    "run": 1,
+    "ms": 5928,
+    "apiMs": 5679,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "In heuristic caching, how can a cache pick a reuse time for a response that lacks max-age?",
+    "answer": "It uses how long the content has gone unchanged. The spec recommends about 10% of that time, though the exact choice is up to the implementation.",
+    "evidence": "It is heuristically known that content which has not been updated for a full year will not be updated for some time after that. Therefore, the client stores this response (despite the lack of max-age) and reuses it for a while. How long to reuse is up to the implementation, but the specification recommends about 10% (in this case 0.1 year) of the time after storing.",
+    "failed": []
+  },
+  {
+    "id": "no-cache:A1",
+    "highlight": "no-cache",
+    "variant": "A",
+    "run": 1,
+    "ms": 2268,
+    "apiMs": 2164,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "what_changes",
+    "question": "With Cache-Control: no-cache plus Last-Modified and ETag, how do responses differ if a resource changed or not?",
+    "answer": "If the resource was updated, the client gets 200 OK. If it was not, the client gets 304 Not Modified.",
+    "evidence": "the client will receive a 200 OK response if the requested resource has been updated, or will otherwise receive a 304 Not Modified response",
+    "failed": [
+      "questionFits"
+    ]
+  },
+  {
+    "id": "no-cache:B1",
+    "highlight": "no-cache",
+    "variant": "B",
+    "run": 1,
+    "ms": 5557,
+    "apiMs": 5487,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How does a client get up-to-date content when a cached response is marked no-cache?",
+    "answer": "It must validate with the server, which sends 200 OK if the resource has been updated, or 304 Not Modified if it has not.",
+    "evidence": "the client will receive a 200 OK response if the requested resource has been updated, or will otherwise receive a 304 Not Modified response if the requested resource has not been updated.",
+    "failed": []
+  },
+  {
+    "id": "header-soup:A1",
+    "highlight": "header-soup",
+    "variant": "A",
+    "run": 1,
+    "ms": 3900,
+    "apiMs": 3658,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How is proxy-revalidate sent together with directives such as no-store and must-revalidate?",
+    "answer": "It is listed with them, separated by commas, in a single Cache-Control header.",
+    "evidence": "Cache-Control: no-store, no-cache, max-age=0, must-revalidate, proxy-revalidate",
+    "failed": []
+  },
+  {
+    "id": "header-soup:B1",
+    "highlight": "header-soup",
+    "variant": "B",
+    "run": 1,
+    "ms": 6534,
+    "apiMs": 6308,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How would you send proxy-revalidate together with other caching rules like no-store in an HTTP message?",
+    "answer": "List it with them in a single Cache-Control header, with the directives separated by commas.",
+    "evidence": "Cache-Control: no-store, no-cache, max-age=0, must-revalidate, proxy-revalidate",
+    "failed": []
+  },
+  {
+    "id": "idle-30s:A1",
+    "highlight": "idle-30s",
+    "variant": "A",
+    "run": 1,
+    "ms": 1752,
+    "apiMs": 1655,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "what_changes",
+    "question": "An extension service worker is nearing 30 idle seconds. What happens to the timer if an event arrives?",
+    "answer": "The timer resets, so the 30-second idle countdown starts over. Calling an extension API does the same.",
+    "evidence": "Receiving an event or calling an extension API resets this timer.",
+    "failed": []
+  },
+  {
+    "id": "idle-30s:B1",
+    "highlight": "idle-30s",
+    "variant": "B",
+    "run": 1,
+    "ms": 4953,
+    "apiMs": 4830,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How does an extension service worker's activity affect Chrome's 30-second idle shutdown?",
+    "answer": "Each received event or extension API call resets the 30-second timer, so Chrome normally shuts the worker down only after that long without activity.",
+    "evidence": "After 30 seconds of inactivity. Receiving an event or calling an extension API resets this timer.",
+    "failed": []
+  },
+  {
+    "id": "globals:A1",
+    "highlight": "globals",
+    "variant": "A",
+    "run": 1,
+    "ms": 1821,
+    "apiMs": 1530,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why should an extension service worker save values to storage instead of keeping them in global variables?",
+    "answer": "Global variables are lost if the service worker shuts down, so values that need to persist should be saved to storage.",
+    "evidence": "Any global variables you set will be lost if the service worker shuts down.",
+    "failed": []
+  },
+  {
+    "id": "globals:B1",
+    "highlight": "globals",
+    "variant": "B",
+    "run": 1,
+    "ms": 4493,
+    "apiMs": 4391,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why are global variables unreliable for holding data in an extension service worker?",
+    "answer": "They are lost if the service worker shuts down. Save values to storage instead.",
+    "evidence": "Any global variables you set will be lost if the service worker shuts down.",
+    "failed": []
+  },
+  {
+    "id": "namespacing:A2",
+    "highlight": "namespacing",
+    "variant": "A",
+    "run": 2,
+    "ms": 1665,
+    "apiMs": 1585,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How can namespacing help an AI agent that has access to a large number of tools?",
+    "answer": "Grouping related tools under common prefixes marks boundaries between them, helping the agent pick the right tool at the right time.",
+    "evidence": "Namespacing (grouping related tools under common prefixes) can help delineate boundaries between lots of tools",
+    "failed": []
+  },
+  {
+    "id": "namespacing:B2",
+    "highlight": "namespacing",
+    "variant": "B",
+    "run": 2,
+    "ms": 6253,
+    "apiMs": 6180,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why does grouping tool names under shared prefixes help an AI agent that has hundreds of tools?",
+    "answer": "It marks boundaries between tools, helping the agent pick the right one at the right time instead of confusing overlapping or vague ones.",
+    "evidence": "Namespacing (grouping related tools under common prefixes) can help delineate boundaries between lots of tools",
+    "failed": []
+  },
+  {
+    "id": "tool-errors:A2",
+    "highlight": "tool-errors",
+    "variant": "A",
+    "run": 2,
+    "ms": 2205,
+    "apiMs": 2112,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How can tool design lower the chance an agent makes mistakes such as passing wrong parameters?",
+    "answer": "Build selected tools around natural task subdivisions. This cuts the tools and descriptions in context and moves agentic computation into tool calls.",
+    "evidence": "By selectively implementing tools whose names reflect natural subdivisions of tasks, you simultaneously reduce the number of tools and tool descriptions loaded into the agent’s context and offload agentic computation from the agent’s context back into the tool calls themselves.",
+    "failed": []
+  },
+  {
+    "id": "tool-errors:B2",
+    "highlight": "tool-errors",
+    "variant": "B",
+    "run": 2,
+    "ms": 6276,
+    "apiMs": 6204,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why does selectively building tools around natural task divisions make an AI agent less error-prone?",
+    "answer": "Fewer tools and descriptions load into its context, and computation shifts from that context into the tool calls themselves.",
+    "evidence": "By selectively implementing tools whose names reflect natural subdivisions of tasks, you simultaneously reduce the number of tools and tool descriptions loaded into the agent’s context and offload agentic computation from the agent’s context back into the tool calls themselves.",
+    "failed": []
+  },
+  {
+    "id": "response-format:A2",
+    "highlight": "response-format",
+    "variant": "A",
+    "run": 2,
+    "ms": 1859,
+    "apiMs": 1785,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why might a tool let an agent choose between concise and detailed responses via response_format?",
+    "answer": "Agents may need readable names and also technical identifiers, such as IDs required to trigger later tool calls.",
+    "evidence": "In some instances, agents may require the flexibility to interact with both natural language and technical identifiers outputs, if only to trigger downstream tool calls",
+    "failed": []
+  },
+  {
+    "id": "response-format:B2",
+    "highlight": "response-format",
+    "variant": "B",
+    "run": 2,
+    "ms": 5853,
+    "apiMs": 5757,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How can a tool let an agent get readable names or technical IDs, depending on its next step?",
+    "answer": "Add a response_format enum parameter, letting the agent choose whether the tool returns a \"concise\" or \"detailed\" response.",
+    "evidence": "You can enable both by exposing a simple response_format enum parameter in your tool, allowing your agent to control whether tools return “concise” or “detailed” responses",
+    "failed": []
+  },
+  {
+    "id": "routing:A2",
+    "highlight": "routing",
+    "variant": "A",
+    "run": 2,
+    "ms": 1741,
+    "apiMs": 1644,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why route different kinds of input to separate prompts instead of handling them all with one?",
+    "answer": "With one shared approach, optimizing for one kind of input can hurt others. Routing separates concerns and allows more specialized prompts.",
+    "evidence": "Without this workflow, optimizing for one kind of input can hurt performance on other inputs.",
+    "failed": []
+  },
+  {
+    "id": "routing:B2",
+    "highlight": "routing",
+    "variant": "B",
+    "run": 2,
+    "ms": 5205,
+    "apiMs": 5114,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "In LLM workflows, why classify inputs first instead of tuning one prompt to handle every kind?",
+    "answer": "Tuning for one kind of input can hurt performance on others. Routing separates concerns, so each category can get a more specialized prompt.",
+    "evidence": "This workflow allows for separation of concerns, and building more specialized prompts. Without this workflow, optimizing for one kind of input can hurt performance on other inputs.",
+    "failed": []
+  },
+  {
+    "id": "orchestrator:A2",
+    "highlight": "orchestrator",
+    "variant": "A",
+    "run": 2,
+    "ms": 1744,
+    "apiMs": 1673,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "connect",
+    "question": "Why does an orchestrator-workers setup suit unpredictable tasks better than parallelization?",
+    "answer": "Its subtasks aren't pre-defined: a central LLM decides them from the specific input, whereas parallelization runs subtasks set in advance.",
+    "evidence": "the key difference from parallelization is its flexibility—subtasks aren't pre-defined, but determined by the orchestrator based on the specific input.",
+    "failed": []
+  },
+  {
+    "id": "orchestrator:B2",
+    "highlight": "orchestrator",
+    "variant": "B",
+    "run": 2,
+    "ms": 6587,
+    "apiMs": 6473,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "connect",
+    "question": "Orchestrator-workers and parallelization have similar shapes. What is the key difference in their subtasks?",
+    "answer": "Parallelization's subtasks are pre-defined. In orchestrator-workers, a central LLM decides them based on the specific input, making it more flexible.",
+    "evidence": "the key difference from parallelization is its flexibility—subtasks aren't pre-defined, but determined by the orchestrator based on the specific input.",
+    "failed": []
+  },
+  {
+    "id": "study-phase:A2",
+    "highlight": "study-phase",
+    "variant": "A",
+    "run": 2,
+    "ms": 1845,
+    "apiMs": 1750,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Under study-phase retrieval theory, why do back-to-back repetitions of an item add little benefit?",
+    "answer": "The first memory trace is still active at the second presentation, so it is not retrieved or elaborated upon.",
+    "evidence": "Massed presentations do not yield advantages because the first trace is active at the time of the second, so it is not retrieved or elaborated upon.",
+    "failed": []
+  },
+  {
+    "id": "study-phase:B2",
+    "highlight": "study-phase",
+    "variant": "B",
+    "run": 2,
+    "ms": 5357,
+    "apiMs": 5275,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "In study-phase retrieval theory, why do back-to-back (massed) repetitions add little benefit to memory?",
+    "answer": "The first memory trace is still active at the second presentation, so it isn't retrieved and therefore isn't elaborated.",
+    "evidence": "Massed presentations do not yield advantages because the first trace is active at the time of the second, so it is not retrieved or elaborated upon.",
+    "failed": []
+  },
+  {
+    "id": "retrieval-effort:A2",
+    "highlight": "retrieval-effort",
+    "variant": "A",
+    "run": 2,
+    "ms": 1813,
+    "apiMs": 1714,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "connect",
+    "question": "If second presentations work by making you retrieve the first memory, why would spacing them out help?",
+    "answer": "Spacing makes retrieval more effortful, which gives deeper processing of the item. Successful but effortful retrieval enhances memory.",
+    "evidence": "Spacing out the learning and relearning of items leads to a more effortful retrieval which provides for deeper processing of the item.",
+    "failed": []
+  },
+  {
+    "id": "retrieval-effort:B2",
+    "highlight": "retrieval-effort",
+    "variant": "B",
+    "run": 2,
+    "ms": 5534,
+    "apiMs": 5459,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why would reviewing an item after a delay help memory more than reviewing it right away?",
+    "answer": "The delay makes retrieval more effortful, and that harder retrieval, when successful, brings deeper processing of the item.",
+    "evidence": "Spacing out the learning and relearning of items leads to a more effortful retrieval which provides for deeper processing of the item.",
+    "failed": []
+  },
+  {
+    "id": "heuristic-cache:A2",
+    "highlight": "heuristic-cache",
+    "variant": "A",
+    "run": 2,
+    "ms": 2961,
+    "apiMs": 1588,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why might a browser reuse a response that has no Cache-Control header?",
+    "answer": "HTTP is designed to cache as much as possible, so responses meeting certain conditions are stored and reused heuristically.",
+    "evidence": "HTTP is designed to cache as much as possible, so even if no Cache-Control is given, responses will get stored and reused if certain conditions are met.",
+    "failed": []
+  },
+  {
+    "id": "heuristic-cache:B2",
+    "highlight": "heuristic-cache",
+    "variant": "B",
+    "run": 2,
+    "ms": 6486,
+    "apiMs": 6375,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "In heuristic caching, how does a response's Last-Modified date affect how long it is reused?",
+    "answer": "The longer it had gone unchanged, the longer it can be reused: about 10% of that age is recommended, but implementations decide.",
+    "evidence": "How long to reuse is up to the implementation, but the specification recommends about 10% (in this case 0.1 year) of the time after storing.",
+    "failed": []
+  },
+  {
+    "id": "no-cache:A2",
+    "highlight": "no-cache",
+    "variant": "A",
+    "run": 2,
+    "ms": 2029,
+    "apiMs": 1948,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "what_changes",
+    "question": "With Cache-Control: no-cache and validators set, what does the client get if the resource is unchanged or updated?",
+    "answer": "If unchanged, it gets 304 Not Modified. If updated, it gets 200 OK, because no-cache forces validation with the server before reuse.",
+    "evidence": "the client will receive a 200 OK response if the requested resource has been updated, or will otherwise receive a 304 Not Modified response if the requested resource has not been updated.",
+    "failed": [
+      "questionFits"
+    ]
+  },
+  {
+    "id": "no-cache:B2",
+    "highlight": "no-cache",
+    "variant": "B",
+    "run": 2,
+    "ms": 5558,
+    "apiMs": 5475,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How does Cache-Control: no-cache handle a repeat request for a resource, changed or unchanged?",
+    "answer": "It forces validation with the server, which returns 200 OK if the resource was updated, or 304 Not Modified if it was not.",
+    "evidence": "By adding Cache-Control: no-cache to the response along with Last-Modified and ETag — as shown below — the client will receive a 200 OK response if the requested resource has been updated, or will otherwise receive a 304 Not Modified response if the requested resource has not been updated.",
+    "failed": []
+  },
+  {
+    "id": "header-soup:A2",
+    "highlight": "header-soup",
+    "variant": "A",
+    "run": 2,
+    "ms": 3363,
+    "apiMs": 3284,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How is proxy-revalidate combined with other caching rules in an HTTP response header?",
+    "answer": "It is listed in one comma-separated Cache-Control header, for example with no-store, no-cache, max-age=0 and must-revalidate.",
+    "evidence": "Cache-Control: no-store, no-cache, max-age=0, must-revalidate, proxy-revalidate",
+    "failed": []
+  },
+  {
+    "id": "header-soup:B2",
+    "highlight": "header-soup",
+    "variant": "B",
+    "run": 2,
+    "ms": 6683,
+    "apiMs": 6601,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "In an HTTP response, how can proxy-revalidate be combined with directives like no-store and no-cache?",
+    "answer": "List them all in one Cache-Control header, separated by commas.",
+    "evidence": "Cache-Control: no-store, no-cache, max-age=0, must-revalidate, proxy-revalidate",
+    "failed": []
+  },
+  {
+    "id": "idle-30s:A2",
+    "highlight": "idle-30s",
+    "variant": "A",
+    "run": 2,
+    "ms": 1779,
+    "apiMs": 1696,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "what_changes",
+    "question": "An extension service worker is nearing 30 idle seconds. What happens to that timer if an event arrives?",
+    "answer": "The timer resets, so Chrome does not yet terminate the worker for inactivity. Calling an extension API also resets it.",
+    "evidence": "After 30 seconds of inactivity. Receiving an event or calling an extension API resets this timer.",
+    "failed": []
+  },
+  {
+    "id": "idle-30s:B2",
+    "highlight": "idle-30s",
+    "variant": "B",
+    "run": 2,
+    "ms": 4802,
+    "apiMs": 4728,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "how",
+    "question": "How does activity affect Chrome's 30-second idle shutdown of an extension service worker?",
+    "answer": "Receiving an event or calling an extension API resets the 30-second timer, so the countdown starts over.",
+    "evidence": "After 30 seconds of inactivity. Receiving an event or calling an extension API resets this timer.",
+    "failed": []
+  },
+  {
+    "id": "globals:A2",
+    "highlight": "globals",
+    "variant": "A",
+    "run": 2,
+    "ms": 1567,
+    "apiMs": 1492,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why should an extension service worker save values to storage instead of keeping them in global variables?",
+    "answer": "Global variables are lost if the service worker shuts down, so values that need to persist should be saved to storage.",
+    "evidence": "Any global variables you set will be lost if the service worker shuts down.",
+    "failed": []
+  },
+  {
+    "id": "globals:B2",
+    "highlight": "globals",
+    "variant": "B",
+    "run": 2,
+    "ms": 4393,
+    "apiMs": 4319,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "type": "why",
+    "question": "Why are global variables unreliable for holding data in an extension service worker?",
+    "answer": "They are lost if the service worker shuts down. Save values to storage instead.",
+    "evidence": "Any global variables you set will be lost if the service worker shuts down.",
+    "failed": []
+  }
+]
