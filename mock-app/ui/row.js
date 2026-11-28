@@ -100,7 +100,7 @@ function makeRow(note) {
 
 function follow(row, note) {
   if (row.dirty && !typed(row) && !editing(row) && note.text !== row.saved) row.dirty = false;
-  if (!row.dirty && !editing(row) && row.words.textContent !== note.text) {
+  if (!row.dirty && !editing(row) && note.text !== row.saved) {
     row.words.textContent = row.saved = note.text;
   }
   if (row.dirty && !editing(row)) save(row);

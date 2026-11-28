@@ -7,7 +7,11 @@ if (!window.__learn?.alive()) {
   const FONT = '"Avenir Next",Avenir,-apple-system,system-ui,sans-serif';
   const clean = (text) => (text ?? "").replace(/\s+/g, " ").trim();
   const LIMIT = 2000;
-  const keepLines = (text) => (text ?? "").split(/\r\n?|\n/).map((line) => line.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const keepLines = (text) => {
+    const lines = (text ?? "").split(/\r\n?|\n/).map((line) => line.trimEnd());
+    const indent = lines.reduce((least, line) => (line ? Math.min(least, line.length - line.trimStart().length) : least), Infinity);
+    return lines.map((line) => line.slice(indent)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  };
 
   function shorten(text, most = LIMIT) {
     if (text.length <= most) return { highlight: text };
@@ -92,7 +96,8 @@ if (!window.__learn?.alive()) {
     if (own && !own.collapsed && own.startContainer.getRootNode() === shadow) {
       return { ...base, reason: "Those are the note's own words. Highlight words on the page." };
     }
-    if (field?.tagName === "INPUT" && field.type === "password") {
+    const hidden = /^\u2022+$/.test(chosen?.toString() ?? "");
+    if (hidden || (field?.tagName === "INPUT" && field.type === "password")) {
       return { ...base, reason: "Margin doesn't read private fields such as passwords." };
     }
     const ordinary = field?.tagName === "TEXTAREA" || (field?.tagName === "INPUT" && ["text", "search"].includes(field.type));
@@ -243,7 +248,10 @@ if (!window.__learn?.alive()) {
   }
 
   function writer({ url, title, kept, style = "fold", look }) {
-    if (open?.own && open.card.isConnected) return open.own.focus({ preventScroll: true });
+    if (open?.own && open.card.isConnected) {
+      open.own.focus({ preventScroll: true });
+      return caretToEnd(open.own);
+    }
     const { sheet, words, link } = learnPaper.build({ url, title, text: kept ?? "" }, style, look);
     words.setAttribute("contenteditable", "plaintext-only");
     words.setAttribute("role", "textbox");

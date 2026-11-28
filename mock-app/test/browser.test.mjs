@@ -34,6 +34,8 @@ const pages = {
   "/other": html('<p id="p">Other page.</p>'),
   "/slow": html('<p id="p">Slow icon page.</p>', "", '<link rel="icon" href="/hang">'),
   "/full": html('<p id="p">Words beside a full screen figure.</p><figure id="figure" style="background:#fff"><p id="inside">Words inside the figure.</p></figure><img id="image" width="300" height="200" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs="><button id="go" onclick="document.getElementById(this.dataset.of).requestFullscreen()">Full screen</button>'),
+  "/indent": html('<pre id="p">    if a:\n        return a\n    else:\n        return b</pre>'),
+  "/closed-secret": html('<div id="host"></div><script>const root=document.getElementById("host").attachShadow({mode:"closed"});root.innerHTML=\'<input type="password" value="hunter2">\';window.pick=()=>{const box=root.querySelector("input");box.focus();box.select()}</script>'),
   "/shadow-secret": html('<div id="host"></div><script>const root=document.getElementById("host").attachShadow({mode:"open"});root.innerHTML=\'<input id="s" type="password" value="hunter2">\';</script>'),
   "/keys": html('<p id="p">Keys page.</p><script>window.keys=[];addEventListener("keydown",(e)=>window.keys.push(e.key))</script>'),
 };
@@ -405,6 +407,62 @@ test("after a failed save the typing stays in the note", async () => {
   } finally {
     app = await start({ data, port: api.port, env: { MARGIN_EXTENSION_DIR: copy } });
   }
+});
+
+test("a new line stays where you left it after switching away and back", async () => {
+  await openWindow();
+  const words = page.locator("#notes .words").first();
+  const [first] = [...(await notes())].sort((a, b) => b.createdAt - a.createdAt);
+  await words.click();
+  await words.evaluate((node) => { getSelection().selectAllChildren(node); getSelection().collapseToEnd(); });
+  await page.keyboard.type(" typed");
+  await page.keyboard.press("Enter");
+  await wait(900);
+  await page.evaluate(() => { document.hasFocus = () => false; dispatchEvent(new Event("blur")); });
+  await wait(2200);
+  await page.evaluate(() => { delete document.hasFocus; });
+  await page.keyboard.type("PASTED");
+  await wait(900);
+  assert.equal((await notes()).find((n) => n.id === first.id).text, `${first.text} typed\nPASTED`);
+});
+
+test("keeps indented code lined up when the first line is picked too", async () => {
+  await go("/indent");
+  await choose("p");
+  await press();
+  assert.ok((await notes()).some((n) => n.text === "if a:\n    return a\nelse:\n    return b"));
+});
+
+test("coming back to an open blank note carries on at the end", async () => {
+  await go("/other");
+  await press();
+  await wait(200);
+  await page.keyboard.type("keep this draft");
+  await page.mouse.click(5, 600);
+  await press();
+  await wait(200);
+  await page.keyboard.type(" and more");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "keep this draft and more"));
+});
+
+test("never saves the dots of a password hidden inside a sealed component", async () => {
+  await go("/closed-secret");
+  await page.evaluate(() => window.pick());
+  const total = (await notes()).length;
+  await press();
+  await wait(400);
+  assert.equal((await notes()).length, total);
+});
+
+test("a right-click inside a frame saves the words that were clicked", async () => {
+  await go("/other");
+  await choose("p");
+  await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); await handleCommand("save", tab, "words inside the frame", true); });
+  const texts = (await notes()).map((n) => n.text);
+  assert.ok(texts.includes("words inside the frame"));
+  assert.ok(!texts.includes("Other page."));
 });
 
 test("the practice page works", async () => {

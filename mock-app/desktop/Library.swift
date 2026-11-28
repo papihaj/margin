@@ -340,14 +340,28 @@ final class Library {
         try change { shelf.notes[at].text = sent }
     }
 
+    private func untie() {
+        var highest: [String: Int] = [:]
+        let upwards = shelf.notes.indices.sorted { (shelf.notes[$0].z, shelf.notes[$0].createdAt) < (shelf.notes[$1].z, shelf.notes[$1].createdAt) }
+        for at in upwards {
+            guard let id = shelf.notes[at].group?.id else { continue }
+            if let below = highest[id], shelf.notes[at].z <= below { shelf.notes[at].z = below + 1 }
+            highest[id] = shelf.notes[at].z
+        }
+    }
+
+    private func sample(_ ids: [String]) -> [String] {
+        ids.count > 20 ? Array(ids.prefix(10) + ids.suffix(10)) : ids
+    }
+
     private func trash(_ ids: [String]) -> Int {
         let leaving = Set(ids)
         let going = shelf.notes.filter { leaving.contains($0.id) }
         let now = (Date().timeIntervalSince1970 * 1_000).rounded()
         for note in going {
             var gone = note
-            let staying = members(of: note).map(\.id).filter { !leaving.contains($0) }
-            gone.mates = staying.count > 20 ? Array(staying.prefix(10) + staying.suffix(10)) : staying
+            let others = members(of: note).map(\.id).filter { $0 != note.id }
+            gone.mates = sample(others.filter { !leaving.contains($0) }) + sample(others.filter { leaving.contains($0) })
             gone.deletedAt = now
             shelf.deleted.append(gone)
         }
@@ -385,6 +399,11 @@ final class Library {
                         note.x = first.x
                         note.y = first.y
                         if still.contains(where: { $0.z == note.z }) { note.z = still.map(\.z).max()! + 1 }
+                        let beneath = Set(entry.mates ?? [])
+                        for at in shelf.notes.indices where shelf.notes[at].group == nil && beneath.contains(shelf.notes[at].id)
+                            && shelf.notes[at].x == first.x && shelf.notes[at].y == first.y {
+                            shelf.notes[at].group = first.group
+                        }
                     } else if let mate = shelf.notes.firstIndex(where: { (entry.mates ?? []).contains($0.id) && $0.group == nil }) {
                         shelf.notes[mate].group = group
                         note.x = shelf.notes[mate].x
@@ -395,6 +414,7 @@ final class Library {
             }
             shelf.notes.sort { $0.createdAt < $1.createdAt }
             dissolve()
+            untie()
             return back.count
         }
     }

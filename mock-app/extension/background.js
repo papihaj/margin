@@ -148,10 +148,10 @@ async function keptDraft(url) {
   return key && all[key].text;
 }
 
-async function save(tab, picked) {
+async function save(tab, picked, framed) {
   const wanted = stillWanted(tab.id);
   let found = await inPage(tab, { type: "selection" });
-  const open = !found || (!found.highlight && (!found.reason || found.pickable));
+  const open = framed || !found || (!found.highlight && (!found.reason || found.pickable));
   if (picked?.trim() && open && /^https?:/i.test(tab.url ?? "")) {
     found = { url: tab.url, title: tab.title ?? "", ...firstPart(picked.trim()) };
   }
@@ -171,16 +171,16 @@ async function save(tab, picked) {
   if (found.shortened) await toast(tab, "Your highlight was long, so only its first part was saved.", "warn");
 }
 
-async function handleCommand(name, tab, picked) {
+async function handleCommand(name, tab, picked, framed) {
   if (name === "all") return ext.tabs.create({ url: `${SERVICE}/notes` });
   if (name !== "save") return;
   tab ??= (await ext.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-  if (tab?.id) await save(tab, picked);
+  if (tab?.id) await save(tab, picked, framed);
 }
 
 ext.commands.onCommand.addListener(handleCommand);
 
-ext.contextMenus.onClicked.addListener((info, tab) => handleCommand(info.menuItemId, tab, info.selectionText));
+ext.contextMenus.onClicked.addListener((info, tab) => handleCommand(info.menuItemId, tab, info.selectionText, info.frameId > 0));
 
 const onKey = (tabId) => `on:${tabId}`;
 const isOn = async (tabId) => Boolean((await ext.storage.session.get(onKey(tabId)))[onKey(tabId)]);

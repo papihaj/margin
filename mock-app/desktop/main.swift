@@ -46,6 +46,7 @@ func makeRoutes() throws -> Routes {
 final class NotePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 final class FirstClickWebView: WKWebView {
@@ -57,7 +58,12 @@ final class NoteWindow {
     private(set) var web: FirstClickWebView?
     var key: String
     private(set) var notes: [Note] = []
-    var ready = false { didSet { push() } }
+    var ready = false {
+        didSet {
+            sent = ""
+            push()
+        }
+    }
     private var sent = ""
 
     var ids: [String] { notes.map(\.id) }
@@ -125,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var host: WKWebView?
     var hostReady = false
     var waiting: [NoteWindow] = []
+    var leaving: [NoteWindow] = []
     var restarts: [Date] = []
     var restarting = false
     var rebuilding = false
@@ -212,13 +219,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         host?.load(URLRequest(url: URL(string: "\(address)/note")!, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
+    func stopNoteProcess() {
+        let name = "_webProcessIdentifier"
+        guard let host, host.responds(to: NSSelectorFromString(name)), let pid = host.value(forKey: name) as? Int32, pid > 0 else { return }
+        kill(pid, SIGKILL)
+    }
+
     func restartNotes() {
         if restarting { return }
         restarting = true
         restarts = restarts.filter { Date().timeIntervalSince($0) < 60 } + [Date()]
         let delay = restarts.count > 6 ? 30.0 : restarts.count > 3 ? 5.0 : 0
-        windows.forEach { $0.close() }
+        (windows + leaving).forEach { $0.close() }
         windows = []
+        leaving = []
         waiting = []
         dragged = nil
         dragTimer?.invalidate()
@@ -249,7 +263,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     func close(_ window: NoteWindow) {
         waiting.removeAll { $0 === window }
-        window.close()
+        if window.web == nil || window.ready { return window.close() }
+        window.panel.orderOut(nil)
+        leaving.append(window)
+    }
+
+    func finishClosing(_ webView: WKWebView) -> Bool {
+        guard let at = leaving.firstIndex(where: { $0.web === webView }) else { return false }
+        leaving.remove(at: at).close()
+        return true
     }
 
     func makeWindow(key: String, frame: NSRect) -> NoteWindow {
@@ -400,10 +422,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     @objc func quit() { NSApp.terminate(nil) }
 
     func flush(then done: @escaping (_ answered: Bool) -> Void) {
-        let pages = windows.compactMap { $0.ready ? $0.web : nil } as [WKWebView] + [allNotes.isOpen ? allNotes.web : nil].compactMap { $0 }
+        let notePages = (windows.compactMap { $0.ready ? $0.web : nil } as [WKWebView]) + [hostReady ? host : nil].compactMap { $0 }
+        let pages = notePages + [allNotes.isOpen ? allNotes.web : nil].compactMap { $0 }
         var left = pages.count
         var finished = false
-        var stuck = Set(windows.compactMap { $0.ready ? $0.web.map(ObjectIdentifier.init) : nil })
+        var stuck = Set(notePages.map(ObjectIdentifier.init))
         func finish() {
             if finished { return }
             finished = true
@@ -460,7 +483,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             return
         }
         Placement.scale = AppDelegate.sizes[size]!
-        if !answered { return restartNotes() }
+        if !answered {
+            stopNoteProcess()
+            return restartNotes()
+        }
         windows.forEach { close($0) }
         windows = []
         apply()
@@ -505,6 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             hostReady = true
             apply()
         }
+        if finishClosing(webView) { return }
         windows.first { $0.web === webView }?.ready = true
         if webView === allNotes.web { report() }
     }
@@ -514,6 +541,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if finishClosing(webView) { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             if webView === self.host { return self.loadHost() }
             if self.windows.contains(where: { $0.web === webView }) { self.restartNotes() }

@@ -489,6 +489,18 @@ test("restoring one note never pulls separated notes back together", async () =>
   assert.deepEqual(notes.filter((n) => !n.group).map((n) => n.x).sort(), [500, 800]);
 });
 
+test("notes deleted together join up again when restored one at a time", async () => {
+  const made = [];
+  for (const text of ["a", "b", "c"]) made.push((await api.add(text)).note);
+  await api.place([made[0].id], null, 100, 500);
+  for (const note of made.slice(1)) await api.place([note.id], made[0].id, 100, 500);
+  await api.call("/api/notes/delete-many", { ids: made.map((n) => n.id) });
+  for (const note of made) await api.call("/api/notes/restore", { ids: [note.id] });
+  const { notes } = await api.all();
+  assert.equal(notes.filter((n) => n.group).length, 3);
+  assert.equal(new Set(notes.map((n) => n.group.id)).size, 1);
+});
+
 test("restoring most of a big stack puts the one left behind back too", async () => {
   await app.stop();
   const group = { id: "g", style: "fold", site: "one.com" };

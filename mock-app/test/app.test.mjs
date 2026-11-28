@@ -51,6 +51,11 @@ async function until(check, message, attempts = 60) {
 }
 const inNote = (id, js) => tell({ cmd: "eval", id, js });
 const inWindow = (js) => tell({ cmd: "eval", js });
+async function settings() {
+  await inWindow("(window.beforeOpening = true)");
+  await tell({ cmd: "open", section: "settings" });
+  await until(async () => (await inWindow("!window.beforeOpening && document.readyState === 'complete' && !!document.getElementById('quit') && document.body.classList.contains('native')")) === true, "settings open");
+}
 const windowOf = (state, id) => state.windows.find((w) => w.ids.includes(id));
 const shows = (id, text) => until(async () => (await inNote(id, "document.querySelector('#stage .words')?.textContent")) === text, `note window shows ${text}`);
 
@@ -161,8 +166,8 @@ test("gather lines the notes up without overlap", async () => {
 });
 
 test("the settings change size, layering and visibility", async () => {
-  await tell({ cmd: "open", section: "settings" });
-  await until(async () => (await inWindow("document.querySelector('#size [aria-pressed=true]')?.dataset.size")) === "medium", "settings shown");
+  await settings();
+  await until(async () => (await inWindow("document.querySelector('#size [aria-pressed=true]')?.dataset.size")) === "medium", "size shown");
   const click = (selector) => inWindow(`(document.querySelector('${selector}').click(), true)`);
   await click('#size [data-size="small"]');
   await until(async () => (await look()).windows.every((w) => w.frame[2] === 199 && w.frame[3] === 202), "small");
@@ -243,15 +248,14 @@ test("a note saved off every screen is brought back into view", async () => {
 });
 
 test("words typed a moment before quitting are kept, every time", async () => {
-  await tell({ cmd: "open", section: "settings" });
+  await settings();
   const [note] = (await api.all()).notes;
   for (const [round, delay] of [0, 50, 200, 450].entries()) {
-    await until(async () => (await inNote(note.id, "!!document.querySelector('#stage .words')")), "note");
-    await tell({ cmd: "open", section: "settings" });
-    await until(async () => await inWindow("!!document.getElementById('quit') && document.body.classList.contains('native')"), "settings");
+    await until(async () => (await inNote(note.id, "!!document.querySelector('#stage .words')")) === true, "note");
+    await settings();
     await wait(300);
     const words = `typed before quit ${round}`;
-    await inNote(note.id, `(() => { const w = document.querySelector('#stage .words'); w.focus(); w.textContent = ${JSON.stringify(words)}; w.dispatchEvent(new Event('input')); return true; })()`);
+    assert.equal(await inNote(note.id, `(() => { const w = document.querySelector('#stage .words'); w.focus(); w.textContent = ${JSON.stringify(words)}; w.dispatchEvent(new Event('input')); return true; })()`), true);
     await wait(delay);
     const gone = new Promise((done) => app.child.once("exit", done));
     await inWindow("(document.getElementById('quit').click(), true)").catch(() => {});
@@ -267,12 +271,34 @@ test("a note page that stops answering does not leave every note stuck", async (
   const id = state.windows[0].ids[0];
   inNote(id, "(() => { const end = Date.now() + 9000; setTimeout(() => { while (Date.now() < end) {} }, 0); return true; })()").catch(() => {});
   await wait(500);
-  await tell({ cmd: "open", section: "settings" });
-  await until(async () => await inWindow("!!document.querySelector('#size') && document.body.classList.contains('native')"), "settings");
+  await settings();
   await inWindow(`(document.querySelector('#size [data-size="small"]').click(), true)`);
   await wait(3500);
   const [first] = (await api.all()).notes;
   await until(async () => (await inNote(first.id, "document.querySelector('#stage .words')?.textContent")) === first.text, "notes answer again");
+  assert.throws(() => process.kill(state.windows[0].process, 0), { code: "ESRCH" });
+});
+
+test("new notes still appear after the only note on screen froze and was deleted", async () => {
+  await settings();
+  await api.call("/api/notes/delete-many", { ids: (await api.all()).notes.map((n) => n.id) });
+  const lone = (await api.add("about to freeze", "https://freeze.example")).note;
+  await shows(lone.id, "about to freeze");
+  inNote(lone.id, "(setTimeout(() => { for (;;) {} }, 0), true)").catch(() => {});
+  await wait(500);
+  await api.call("/api/notes/delete", { id: lone.id });
+  const next = (await api.add("after the freeze", "https://after-freeze.example")).note;
+  await settings();
+  await inWindow(`(document.querySelector('#size [data-size="large"]').click(), true)`);
+  await wait(3500);
+  await shows(next.id, "after the freeze");
+});
+
+test("a note that is reloaded shows its words again", async () => {
+  const [first] = (await api.all()).notes;
+  await shows(first.id, first.text);
+  await inNote(first.id, "(window.beforeReload = true, setTimeout(() => location.reload()), true)");
+  await until(async () => (await inNote(first.id, "!window.beforeReload && document.querySelector('#stage .words')?.textContent")) === first.text, "words after reload");
 });
 
 test("many notes share one web process, and all come back if it crashes", async () => {
