@@ -40,8 +40,8 @@ bar at the top of your screen.
 Margin needs an extension, a small add-on for your browser. It comes with the
 app, and you add it once.
 
-I'm working on getting the extension approved for the Chrome Web Store. In the
-meantime, add it with the steps below.
+For now, you can add it with the steps below. If there's enough interest, I'd
+love to bring it to the Chrome Web Store, so you can add it in one click.
 
 1. In your browser, click the address bar at the top, type
    `chrome://extensions` and press Return.
