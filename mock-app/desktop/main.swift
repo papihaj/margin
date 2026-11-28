@@ -230,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func startHost() {
-        let configuration = WKWebViewConfiguration()
+        let configuration = pageConfiguration()
         configuration.userContentController.add(self, name: "learn")
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         if #available(macOS 14.0, *) { configuration.preferences.inactiveSchedulingPolicy = .none }

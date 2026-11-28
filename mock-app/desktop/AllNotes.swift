@@ -1,6 +1,14 @@
 import AppKit
 import WebKit
 
+let pageStore = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "7B0E2C61-5A4F-4D8B-9F3E-2C1A6D90B4E7")!)
+
+func pageConfiguration() -> WKWebViewConfiguration {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = pageStore
+    return configuration
+}
+
 final class AllNotesWindow: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
     private(set) var web: WKWebView?
@@ -8,7 +16,7 @@ final class AllNotesWindow: NSObject, NSWindowDelegate {
 
     func open(owner: AppDelegate, section: String? = nil) {
         if window == nil {
-            let configuration = WKWebViewConfiguration()
+            let configuration = pageConfiguration()
             configuration.userContentController.add(owner, name: "learn")
             let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 980, height: 700), configuration: configuration)
             view.navigationDelegate = owner
