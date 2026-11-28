@@ -12,7 +12,7 @@ In this folder, run `./start.sh`. Use `./start.sh --reset` to back up your notes
 
 ## Load the extension
 
-- **Ardia:** Settings → Extensions → Load Unpacked Extension, then pick the `extension` folder. It has not been tested inside Ardia itself.
+- **Ardia:** Settings → Extensions → Load Unpacked Extension, then pick the `extension` folder. Each profile needs it added separately.
 - **Chrome:** open `chrome://extensions`, turn on Developer mode, press Load unpacked and pick the `extension` folder.
 - **Zen or Firefox:** open `about:debugging#/runtime/this-firefox`, press Load Temporary Add-on and pick `build/firefox/manifest.json`. Load it again after the browser restarts.
 
@@ -62,7 +62,7 @@ Press ⌃⌥N, choose **Open Margin** from the note icon in the menu bar, right-
 
 ## Your data
 
-Notes are kept in `data/notes.json` on this computer. Nothing is sent anywhere else.
+Notes are kept in `data/notes.json` on this computer. Your notes are not sent anywhere. Saving a highlight also fetches that page's icon and preview picture from its website, to pick the note's colour.
 The first start copies each earlier flashcard's highlight into a note. `data/cards.json` is left as it was.
 
 ## Tests

@@ -36,7 +36,7 @@ globalThis.learnTypes = {
 .paper.style-boarding{--accent:#4f83c9}
 .paper.style-boarding{padding-right:48px;background:radial-gradient(circle at calc(100% - 34px) 0,#fff 8px,transparent 8.5px),radial-gradient(circle at calc(100% - 34px) 100%,#fff 8px,transparent 8.5px),linear-gradient(var(--second),var(--second)) 100% 0/33px 100% no-repeat,var(--wash)} .paper.style-boarding::before{content:"";position:absolute;top:14px;bottom:14px;right:33px;border-left:2px dashed #fff}
 .paper.style-ticket{--accent:#b0622d}
-.paper.style-ticket{padding:24px;background:radial-gradient(circle at calc(100% - 30px) 24px,#fff 5px,var(--second) 5.5px 9px,transparent 9.5px),var(--wash)} .paper.style-ticket::before{content:"";position:absolute;inset:6px;border:4px double var(--accent);border-radius:10px}
+.paper.style-ticket{padding:42px 24px 24px;background:radial-gradient(circle at calc(100% - 30px) 24px,#fff 5px,var(--second) 5.5px 9px,transparent 9.5px),var(--wash)} .paper.style-ticket::before{content:"";position:absolute;inset:6px;border:4px double var(--accent);border-radius:10px}
 .paper.style-luggage{--accent:#c2552b}
 .paper.style-luggage{padding-top:50px;clip-path:polygon(22% 0,78% 0,100% 20%,100% 100%,0 100%,0 20%)} .paper.style-luggage::before{content:"";position:absolute;top:12px;left:89px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--accent)} .paper.style-luggage::after{content:"";position:absolute;left:0;right:0;top:40px;height:3px;background:var(--second)}
 .paper.style-postcard{--accent:#2f7f8f}
