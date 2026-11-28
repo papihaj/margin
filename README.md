@@ -1,5 +1,7 @@
 # <img src="assets/icon.svg" width="34" alt="" align="top"> Margin
 
+**Highlight text on any web page, and it becomes a sticky note on your screen.**
+
 I made Margin because I always have a lot of browser tabs open. It lets me save
 notes from different tabs while I'm trying to understand a topic or writing a
 research article.
@@ -11,8 +13,6 @@ research article.
 - **Arrange them:** put your notes wherever you like, and stack them into groups.
 
 ![Highlighting a sentence in an article and saving it as a sticky note](assets/demo-huyen.jpg)
-
-![The Margin window, with notes from several websites](assets/window.png)
 
 ## How to install
 
