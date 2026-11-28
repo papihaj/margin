@@ -43,8 +43,6 @@ app, and you add it once.
 I'm working on getting the extension approved for the Chrome Web Store. In the
 meantime, add it with the steps below.
 
-![The setup steps inside Margin](assets/setup.png)
-
 1. In your browser, click the address bar at the top, type
    `chrome://extensions` and press Return.
 2. Turn on **Developer mode** if you see that switch, usually at the top right.
