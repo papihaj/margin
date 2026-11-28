@@ -1,6 +1,6 @@
 # Margin privacy policy
 
-Last updated: 27 November 2026
+Last updated: 28 November 2026
 
 This covers the Margin browser extension and the Margin app for Mac.
 
@@ -31,6 +31,8 @@ not receive your information. It is not sold, shared or used for advertising.
 
 Other programs and browser extensions installed on your computer could read the
 notes held by the Margin app.
+If your Mac has more than one user account signed in at once, only one of them can
+run Margin at a time, and a browser in another account would save to that one.
 
 ## How long it is kept
 
@@ -38,8 +40,14 @@ A note stays until you delete it. A deleted note is kept for 24 hours so you can
 restore it, then removed. If the app is not running then, it is removed the next
 time it starts.
 
-To remove everything, remove the extension, delete the app and delete the folder
-`~/Library/Application Support/Margin`.
+To remove everything, quit Margin, remove the extension from your browser, delete
+the app, delete the `Margin Extension` folder in your home folder, and delete
+these items in your Library folder:
+
+- `Application Support/Margin` (your notes)
+- `WebKit/local.margin.app` (can hold words you typed that were not saved)
+- `Caches/local.margin.app` and `HTTPStorages/local.margin.app`
+- `Preferences/local.margin.settings.plist` (your settings)
 
 ## Limited use
 

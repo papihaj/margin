@@ -37,7 +37,7 @@ if (!window.__learnOffer?.alive()) {
     anchor = null;
     hide();
   };
-  const lastBox = (boxes) => boxes[boxes.length - 1];
+  const lastBox = (boxes) => Array.prototype.findLast.call(boxes, (box) => box.width) ?? boxes[boxes.length - 1];
 
   const inSight = (boxes, scrolled) => {
     const frame = scrolled === document ? null : scrolled.getBoundingClientRect();
@@ -50,7 +50,8 @@ if (!window.__learnOffer?.alive()) {
 
   const typing = (node) => {
     const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
-    return Boolean(element?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"));
+    const field = element?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])");
+    return Boolean(field && field.getAttribute("aria-readonly") !== "true");
   };
 
   function highlight(chosen) {
@@ -67,14 +68,18 @@ if (!window.__learnOffer?.alive()) {
     dismiss();
     changed = false;
     if (!alive() || listeners.signal.aborted) return;
+    const covering = document.fullscreenElement;
+    if (covering && covering !== document.documentElement && covering !== document.body) return;
     const chosen = window.getSelection();
-    const range = highlight(chosen);
-    if (!range || typing(range.startContainer) || typing(document.activeElement)) return;
-    if (!scrolled && (chosen.toString() || range.toString()).trim().length < 2) return;
-    const boxes = range.getClientRects();
+    const field = document.activeElement;
+    const reading = field?.matches?.('textarea[aria-readonly="true"]') && field.selectionEnd - field.selectionStart > 1 && pointer;
+    const range = reading ? null : highlight(chosen);
+    if (!reading && (!range || typing(range.startContainer) || typing(field))) return;
+    if (!reading && !scrolled && (chosen.toString() || range.toString()).trim().length < 2) return;
+    const boxes = reading ? [{ top: pointer.y - 12, bottom: pointer.y + 4, left: pointer.x, right: pointer.x, width: 1 }] : range.getClientRects();
     const last = lastBox(boxes);
     if (!last || !last.width) return;
-    anchor = { range, top: last.top, left: last.left };
+    if (range) anchor = { range, top: last.top, left: last.left };
     if (scrolled && !inSight(boxes, scrolled)) return;
 
     document.querySelectorAll("learn-offer").forEach((old) => old.remove());
@@ -110,7 +115,7 @@ if (!window.__learnOffer?.alive()) {
     };
     bar.append(action("save", document.createElement("i"), "Save note"));
     shadow.append(style, bar);
-    window.__learn.raise(host, "left:0!important;top:0!important;width:0!important;height:0!important", range.startContainer);
+    window.__learn.raise(host, "left:0!important;top:0!important;width:0!important;height:0!important", range?.startContainer ?? field);
     const width = bar.offsetWidth;
     const across = document.documentElement.clientWidth || innerWidth;
     const below = last.bottom + 8;
@@ -120,6 +125,8 @@ if (!window.__learnOffer?.alive()) {
   }
 
   const ours = (event) => event.target?.localName?.startsWith("learn-");
+  let pointer;
+  listen(window, "mouseup", (event) => { pointer = { x: event.clientX, y: event.clientY }; }, { capture: true });
   const lookSoon = (event) => {
     roots = event.composedPath().filter((node) => node instanceof ShadowRoot);
     setTimeout(() => { if (changed) show(); }, 10);
@@ -128,6 +135,7 @@ if (!window.__learnOffer?.alive()) {
   listen(window, "keyup", (event) => { if (!ours(event) && (event.shiftKey || event.key === "Shift")) lookSoon(event); }, { capture: true });
   listen(window, "keydown", (event) => { if (event.key === "Escape") putAway(); }, { capture: true });
   listen(window, "scroll", ({ target }) => {
+    if (host && !anchor) return hide();
     if (!anchor) return;
     const { range } = anchor;
     if (target !== document && !target.contains(range.startContainer) && !target.contains(range.endContainer)) return;

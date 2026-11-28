@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, symlinkSync, lstatSync, readdirSync, renameSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { start, client, folder, remove, types, wait } from "./helpers.mjs";
@@ -62,6 +62,33 @@ test("keeps unicode and line breaks, and cuts very long text", async () => {
   assert.equal(notes[1].text.length, 2000);
 });
 
+test("refuses an edit that is too long instead of cutting it", async () => {
+  const { note } = await api.add("short");
+  assert.equal((await api.request("/api/notes/update", { id: note.id, text: "x".repeat(2001) })).status, 400);
+  assert.equal((await api.all()).notes[0].text, "short");
+  assert.equal((await api.request("/api/notes/update", { id: note.id, text: "x".repeat(2000) })).status, 200);
+});
+
+test("keeps long page addresses whole", async () => {
+  const base = `https://example.com/?q=${"a".repeat(3000)}&page=`;
+  assert.equal((await api.add("same words", `${base}1`)).status, "saved");
+  assert.equal((await api.add("same words", `${base}2`)).status, "saved");
+  assert.deepEqual((await api.all()).notes.map((n) => n.url), [`${base}1`, `${base}2`]);
+});
+
+test("counts length the way the browser does", async () => {
+  const flags = "🇨🇦".repeat(600);
+  const { note } = await api.add(flags);
+  assert.ok(note.text.length <= 2000 && note.text.length > 1990, String(note.text.length));
+  assert.equal((await api.request("/api/notes/update", { id: note.id, text: "🇨🇦".repeat(501) })).status, 400);
+  assert.equal((await api.request("/api/notes/update", { id: note.id, text: "🇨🇦".repeat(500) })).status, 200);
+});
+
+test("knows the same passage when only the spacing differs", async () => {
+  await api.add("def add(a, b): return a + b");
+  assert.equal((await api.add("def add(a, b):\n    return a + b")).status, "duplicate");
+});
+
 test("refuses empty notes and addresses that are not web pages", async () => {
   for (const body of [{ url: "https://example.com", text: "  " }, { url: "file:///etc/passwd", text: "x" }, { url: "javascript:alert(1)", text: "x" }, { text: "x" }, { url: 5, text: {} }]) {
     assert.equal((await api.request("/api/notes/add", body)).status, 400, JSON.stringify(body));
@@ -93,7 +120,7 @@ test("serves its own pages and nothing else", async () => {
 
 test("survives broken and oversized requests", async () => {
   for (const body of ["{nope", "[1,2]", "\"text\"", "5"]) assert.equal((await api.request("/api/notes/add", body)).status, 400, body);
-  assert.equal((await api.request("/api/notes/add", { url: "https://example.com", text: "x".repeat(200_000) })).status, 413);
+  assert.equal((await api.request("/api/notes/add", { url: "https://example.com", text: "x".repeat(3_000_000) })).status, 413);
   assert.match(await raw("nonsense\r\n\r\n"), /^HTTP\/1.1 400/);
   assert.match(await raw("POST /api/notes/add HTTP/1.1\r\ncontent-length: -4\r\n\r\n"), /^HTTP\/1.1 400/);
   assert.match(await raw("POST /api/notes/add HTTP/1.1\r\ncontent-length: 99999999\r\n\r\n"), /^HTTP\/1.1 413/);
@@ -342,6 +369,165 @@ test("tells the extension when its files change", async () => {
   writeFileSync(join(files, "a.js"), "2");
   const second = (await api.call("/api/extension-version?browser=chrome")).version;
   assert.ok(first && second && first !== second);
+});
+
+test("deletes and restores thousands of notes at once", async () => {
+  await app.stop();
+  const notes = Array.from({ length: 6000 }, (_, i) => ({ id: crypto.randomUUID(), text: `n${i}`, url: "https://one.com", createdAt: i }));
+  writeFileSync(file(), JSON.stringify({ version: 1, notes }));
+  await open();
+  const ids = notes.map((n) => n.id);
+  assert.equal((await api.call("/api/notes/delete-many", { ids })).count, 6000);
+  assert.equal((await api.call("/api/notes/restore", { ids })).count, 6000);
+});
+
+test("writes through a linked notes file, and refuses a link that leads nowhere", async () => {
+  await api.add("first");
+  await app.stop();
+  const real = folder();
+  renameSync(file(), join(real, "kept.json"));
+  symlinkSync(join(real, "kept.json"), file());
+  await open();
+  await api.add("second");
+  assert.ok(lstatSync(file()).isSymbolicLink());
+  assert.equal(JSON.parse(readFileSync(join(real, "kept.json"), "utf8")).notes.length, 2);
+  await app.stop();
+  renameSync(join(real, "kept.json"), join(real, "moved.json"));
+  await assert.rejects(open(), /nothing was changed/);
+  assert.ok(lstatSync(file()).isSymbolicLink());
+  renameSync(join(real, "moved.json"), join(real, "kept.json"));
+  await open();
+  remove(real);
+});
+
+test("does not rewrite the notes file just by starting", async () => {
+  await api.add("quiet");
+  await app.stop();
+  const before = statSync(file()).ino;
+  await open();
+  assert.equal(statSync(file()).ino, before);
+});
+
+test("removes half-written copies left by a forced quit", async () => {
+  await api.add("secret words");
+  await app.stop();
+  writeFileSync(`${file()}.sb-1234abcd-XyZ`, readFileSync(file()));
+  await open();
+  assert.deepEqual(readdirSync(data).filter((name) => name.includes(".sb-")), []);
+});
+
+test("survives impossible stacking numbers in a hand-edited file", async () => {
+  await app.stop();
+  const note = (id, z) => ({ id, text: id, url: "https://one.com/p", createdAt: 1, z, x: 1, y: 1, group: { id: "g", style: "fold", site: "one.com" } });
+  writeFileSync(file(), `{"version":1,"notes":[${JSON.stringify(note("a", 0)).replace('"z":0', '"z":9223372036854775807')},${JSON.stringify(note("b", 0)).replace('"z":0', '"z":-9223372036854775808')}]}`);
+  await open();
+  assert.equal((await api.add("a", "https://one.com/p")).status, "duplicate");
+  await api.call("/api/notes/flip", { id: "b" });
+  const c = (await api.add("c", "https://one.com/p")).note;
+  await api.place([c.id], "a");
+  assert.equal((await api.all()).notes.length, 3);
+});
+
+test("keeps a deleted note that has no deletion time for a full day", async () => {
+  await app.stop();
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [], deleted: [{ id: "a", text: "a", url: "https://one.com" }] }));
+  await open();
+  assert.equal((await api.all()).deleted.length, 1);
+});
+
+test("restores a note into its group without pulling the group apart", async () => {
+  const [a, b, c, d] = await Promise.all(["a", "b", "c", "d"].map(async (t) => (await api.add(t)).note));
+  await api.place([a.id], null, 100, 500);
+  for (const note of [b, c, d]) await api.place([note.id], a.id, 100, 500);
+  await api.call("/api/notes/delete", { id: d.id });
+  await api.place([a.id], null, 900, 200);
+  await api.call("/api/notes/restore", { ids: [d.id] });
+  const { notes } = await api.all();
+  const find = (id) => notes.find((n) => n.id === id);
+  assert.ok(!find(a.id).group);
+  assert.equal(find(d.id).group.id, find(b.id).group.id);
+  assert.deepEqual([find(d.id).x, find(d.id).y], [100, 500]);
+  assert.ok(find(d.id).z > find(b.id).z && find(d.id).z > find(c.id).z);
+});
+
+test("restoring a whole stack keeps its order", async () => {
+  const made = [];
+  for (const text of ["a", "b", "c", "d"]) made.push((await api.add(text)).note);
+  await api.place([made[0].id], null, 100, 500);
+  for (const note of [made[2], made[3], made[1]]) await api.place([note.id], made[0].id, 100, 500);
+  const order = async () => (await api.all()).notes.sort((x, y) => x.z - y.z).map((n) => n.text);
+  const before = await order();
+  await api.call("/api/notes/delete-many", { ids: made.map((n) => n.id) });
+  await api.call("/api/notes/restore", { ids: made.map((n) => n.id) });
+  assert.deepEqual(await order(), before);
+  assert.equal(new Set((await api.all()).notes.map((n) => n.group?.id)).size, 1);
+});
+
+test("restored notes go where their group is now", async () => {
+  const [a, b, c] = [(await api.add("a")).note, (await api.add("b")).note, (await api.add("c")).note];
+  await api.place([a.id], null, 100, 500);
+  for (const note of [b, c]) await api.place([note.id], a.id, 100, 500);
+  await api.call("/api/notes/delete-many", { ids: [a.id, b.id] });
+  await api.place([c.id], null, 900, 200);
+  await api.call("/api/notes/restore", { ids: [a.id, b.id] });
+  const { notes } = await api.all();
+  assert.equal(new Set(notes.map((n) => n.group?.id)).size, 1);
+  assert.deepEqual([...new Set(notes.map((n) => `${n.x},${n.y}`))], ["900,200"]);
+});
+
+test("restoring one note never pulls separated notes back together", async () => {
+  const made = [];
+  for (const text of ["a", "b", "c", "d", "e"]) made.push((await api.add(text)).note);
+  await api.place([made[0].id], null, 100, 500);
+  for (const note of made.slice(1)) await api.place([note.id], made[0].id, 100, 500);
+  await api.call("/api/notes/delete-many", { ids: [made[0].id, made[1].id] });
+  for (const [i, note] of made.slice(2).entries()) await api.place([note.id], null, 200 + i * 300, 200);
+  await api.call("/api/notes/restore", { ids: [made[0].id] });
+  const { notes } = await api.all();
+  assert.equal(notes.filter((n) => n.group).length, 2);
+  for (const note of notes.filter((n) => n.group)) assert.equal(note.x, notes.find((n) => n.group).x);
+  assert.deepEqual(notes.filter((n) => !n.group).map((n) => n.x).sort(), [500, 800]);
+});
+
+test("restoring most of a big stack puts the one left behind back too", async () => {
+  await app.stop();
+  const group = { id: "g", style: "fold", site: "one.com" };
+  const notes = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, text: `n${i}`, url: "https://one.com", createdAt: i, z: i, x: 1, y: 1, group }));
+  writeFileSync(file(), JSON.stringify({ version: 1, notes }));
+  await open();
+  const ids = notes.slice(0, 29).map((n) => n.id);
+  await api.call("/api/notes/delete-many", { ids });
+  await api.call("/api/notes/restore", { ids });
+  const back = (await api.all()).notes;
+  assert.equal(back.filter((n) => n.group).length, 30);
+});
+
+test("a long note saved by the earlier version can still be shortened", async () => {
+  await app.stop();
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [{ id: "a", text: "\u{1F600}".repeat(1500), url: "https://one.com" }] }));
+  await open();
+  assert.equal((await api.request("/api/notes/update", { id: "a", text: "\u{1F600}".repeat(1400) })).status, 200);
+  assert.equal((await api.request("/api/notes/update", { id: "a", text: "\u{1F600}".repeat(1600) })).status, 400);
+});
+
+test("a deleted stack does not swell the notes file", async () => {
+  await app.stop();
+  const group = { id: "g", style: "fold", site: "one.com" };
+  const notes = Array.from({ length: 600 }, (_, i) => ({ id: crypto.randomUUID(), text: `n${i}`, url: "https://one.com", createdAt: i, z: i, x: 1, y: 1, group }));
+  writeFileSync(file(), JSON.stringify({ version: 1, notes }));
+  await open();
+  await api.call("/api/notes/delete-many", { ids: notes.map((n) => n.id) });
+  assert.ok(statSync(file()).size < 2_000_000, String(statSync(file()).size));
+  await api.call("/api/notes/restore", { ids: notes.map((n) => n.id) });
+  const back = (await api.all()).notes;
+  assert.equal(new Set(back.map((n) => n.group?.id)).size, 1);
+});
+
+test("tells the window which website each note belongs to", async () => {
+  await api.add("idn", "https://münchen.de/page");
+  const { notes, sites } = await api.all();
+  assert.ok(Object.hasOwn(sites, notes[0].site));
+  assert.equal((await api.request("/api/sites/customize", { site: notes[0].site, accent: "#123456" })).status, 200);
 });
 
 test("previews the paper a new site will get", async () => {

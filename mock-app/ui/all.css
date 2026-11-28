@@ -20,7 +20,7 @@ nav span { margin-left: 3px; color: var(--soft); font-weight: 400; }
 .pill.danger { background: #fdeceb; color: #c1271d; }
 .pill.danger:hover { background: #fbdcda; }
 
-#sites { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 32px 0; }
+#sites { display: flex; flex-wrap: wrap; gap: 6px; max-height: 118px; overflow-y: auto; padding: 14px 32px 0; }
 #sites button { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 12px; }
 #sites button[aria-pressed="true"] { border-color: var(--text); }
 #sites i { width: 8px; height: 8px; border-radius: 50%; background: #c7c7cc; }
@@ -76,9 +76,10 @@ body:not(.native) .native { display: none !important; }
 .steps li { margin: 0 0 14px; color: #6e6e73; }
 .steps strong { color: var(--text); font-weight: 600; }
 .steps .pill { display: block; margin-top: 8px; }
-code { padding: 1px 6px; border-radius: 6px; background: var(--fill); font-size: 12px; user-select: all; }
+code { padding: 1px 6px; border-radius: 6px; background: var(--fill); font-size: 12px; -webkit-user-select: all; user-select: all; }
 a { color: var(--text); }
 #dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #d7d7db; }
 #dot.on { background: #34c759; }
+.problem { color: #c1271d; }
 [hidden] { display: none !important; }
 #colours input { margin-left: 4px; outline: 1.5px dashed #9a9aa0; outline-offset: 2px; }

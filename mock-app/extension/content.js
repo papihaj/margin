@@ -7,15 +7,14 @@ if (!window.__learn?.alive()) {
   const FONT = '"Avenir Next",Avenir,-apple-system,system-ui,sans-serif';
   const clean = (text) => (text ?? "").replace(/\s+/g, " ").trim();
   const LIMIT = 2000;
+  const keepLines = (text) => (text ?? "").split(/\r\n?|\n/).map((line) => line.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
   function shorten(text, most = LIMIT) {
     if (text.length <= most) return { highlight: text };
-    let end = text.lastIndexOf(" ", most);
+    let end = text.slice(0, most + 1).search(/\s\S*$/);
     if (end < most - 80) end = /[\uD800-\uDBFF]/.test(text[most - 1]) ? most - 1 : most;
     return { highlight: text.slice(0, end), shortened: true };
   }
-
-  const UNTYPED = ["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"];
 
   let brush;
   function rgba(css) {
@@ -86,22 +85,24 @@ if (!window.__learn?.alive()) {
 
   function selection() {
     const base = { url: location.href, title: clean(document.title).slice(0, 200), highlight: "", look: pageLook() };
-    const field = document.activeElement;
+    let field = document.activeElement;
+    while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
     const chosen = window.getSelection();
     const [own] = (shadow && chosen?.getComposedRanges?.({ shadowRoots: [shadow] })) || [];
     if (own && !own.collapsed && own.startContainer.getRootNode() === shadow) {
       return { ...base, reason: "Those are the note's own words. Highlight words on the page." };
     }
-    const ordinary = field?.matches?.("textarea, input:not([type]), input[type=text], input[type=search]");
-    if (field?.tagName === "INPUT" && !ordinary && !UNTYPED.includes(field.type)) {
+    if (field?.tagName === "INPUT" && field.type === "password") {
       return { ...base, reason: "Margin doesn't read private fields such as passwords." };
     }
+    const ordinary = field?.tagName === "TEXTAREA" || (field?.tagName === "INPUT" && ["text", "search"].includes(field.type));
     if (ordinary && field.selectionEnd > field.selectionStart) {
-      return { ...base, ...shorten(clean(field.value.slice(field.selectionStart, field.selectionEnd))) };
+      return { ...base, ...shorten(keepLines(field.value.slice(field.selectionStart, field.selectionEnd))) };
     }
-    const cut = shorten(clean(chosen?.toString()));
+    const cut = shorten(keepLines(chosen?.toString()));
     if (cut.highlight) return { ...base, ...cut };
-    return field?.tagName === "IFRAME" ? { ...base, reason: "Margin can't read text inside an embedded frame yet." } : base;
+    if (document.contentType === "application/pdf") return { ...base, pickable: true, reason: "To save from a PDF, right-click your highlight and choose Save as sticky note." };
+    return field?.tagName === "IFRAME" ? { ...base, pickable: true, reason: "Margin can't read text inside an embedded frame yet." } : base;
   }
 
   const SHELL = "all:initial!important;display:block!important;visibility:visible!important;position:fixed!important;direction:ltr!important;" +
@@ -234,7 +235,15 @@ if (!window.__learn?.alive()) {
     return card;
   }
 
-  function own({ url, title, kept, style = "fold", look }) {
+  function own(message) {
+    const write = () => writer(message);
+    const covering = document.fullscreenElement;
+    if (covering && covering !== document.documentElement && covering !== document.body) document.exitFullscreen().then(write, write);
+    else write();
+  }
+
+  function writer({ url, title, kept, style = "fold", look }) {
+    if (open?.own && open.card.isConnected) return open.own.focus({ preventScroll: true });
     const { sheet, words, link } = learnPaper.build({ url, title, text: kept ?? "" }, style, look);
     words.setAttribute("contenteditable", "plaintext-only");
     words.setAttribute("role", "textbox");
@@ -242,20 +251,25 @@ if (!window.__learn?.alive()) {
     words.dataset.hint = "Write your note, then press Enter";
     link.removeAttribute("href");
     const card = placeNote(sheet, pointer ? { left: pointer.x + 12, top: pointer.y + 12 } : { left: innerWidth / 2 - 99, top: innerHeight / 2 - 99 });
+    open.own = words;
     let adding = false;
+    const tell = (textContent) => Object.assign(link, { textContent, className: "link warn" });
     const add = async () => {
       const text = words.innerText.trim();
       if (adding || !text) return;
+      if (text.length > LIMIT) return tell(`Too long by ${text.length - LIMIT}. Shorten it to save.`);
       adding = true;
       words.setAttribute("contenteditable", "false");
       const result = await hold({ type: "own-add", url, title, text, look });
       if (result && !result.error) return card.remove();
       adding = false;
       words.setAttribute("contenteditable", "plaintext-only");
-      Object.assign(link, { textContent: result?.error ?? "Lost touch with Margin.", className: "link warn" });
+      words.focus({ preventScroll: true });
+      caretToEnd(words);
+      tell(result?.error ?? "Lost touch with Margin.");
     };
     card.addEventListener("input", () => {
-      hold({ type: "own-keep", text: words.innerText.trim() });
+      hold({ type: "own-keep", url, text: words.innerText.trim() });
     });
     card.addEventListener("keydown", (event) => {
       if (!event.isTrusted || event.isComposing || event.keyCode === 229) return;
@@ -268,6 +282,13 @@ if (!window.__learn?.alive()) {
       } else still(event);
     });
     words.focus({ preventScroll: true });
+    caretToEnd(words);
+  }
+
+  function caretToEnd(words) {
+    const chosen = words.getRootNode().getSelection?.() ?? window.getSelection();
+    chosen.selectAllChildren(words);
+    chosen.collapseToEnd();
   }
 
   const stop = () => {

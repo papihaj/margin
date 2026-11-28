@@ -136,8 +136,8 @@ final class Routes {
 
 final class Server {
     private static let largestHead = 16_384
-    private static let largestBody = 100_000
-    private static let drain = 2_000_000
+    private static let largestBody = 2_000_000
+    private static let drain = 4_000_000
 
     private let routes: Routes
     private var listener: NWListener?

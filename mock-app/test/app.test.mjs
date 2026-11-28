@@ -36,9 +36,9 @@ async function tell(command) {
   app.child.kill("SIGUSR2");
   return (await file("result.json")).result;
 }
-async function until(check, message) {
+async function until(check, message, attempts = 60) {
   let last;
-  for (let tries = 0; tries < 60; tries++) {
+  for (let tries = 0; tries < attempts; tries++) {
     try {
       const value = await check();
       if (value) return value;
@@ -237,7 +237,53 @@ test("a note saved off every screen is brought back into view", async () => {
   const [note] = (await api.all()).notes;
   await api.place([note.id], null, 90_000, -90_000);
   await wait(500);
-  const state = await look();
+  const state = await until(async () => { const seen = await look(); return windowOf(seen, note.id) && seen; }, "note window");
   const [x, y, w] = windowOf(state, note.id).frame;
   assert.ok(state.screen.some(([sx, sy, sw, sh]) => x >= sx - 30 && x + w <= sx + sw + 30 && y >= sy - 30 && y <= sy + sh), `${[x, y]} in ${state.screen}`);
+});
+
+test("words typed a moment before quitting are kept, every time", async () => {
+  await tell({ cmd: "open", section: "settings" });
+  const [note] = (await api.all()).notes;
+  for (const [round, delay] of [0, 50, 200, 450].entries()) {
+    await until(async () => (await inNote(note.id, "!!document.querySelector('#stage .words')")), "note");
+    await tell({ cmd: "open", section: "settings" });
+    await until(async () => await inWindow("!!document.getElementById('quit') && document.body.classList.contains('native')"), "settings");
+    await wait(300);
+    const words = `typed before quit ${round}`;
+    await inNote(note.id, `(() => { const w = document.querySelector('#stage .words'); w.focus(); w.textContent = ${JSON.stringify(words)}; w.dispatchEvent(new Event('input')); return true; })()`);
+    await wait(delay);
+    const gone = new Promise((done) => app.child.once("exit", done));
+    await inWindow("(document.getElementById('quit').click(), true)").catch(() => {});
+    await gone;
+    const saved = JSON.parse(readFileSync(join(data, "notes.json"), "utf8")).notes.find((n) => n.id === note.id);
+    assert.equal(saved.text, words, `after ${delay} ms`);
+    await open();
+  }
+});
+
+test("a note page that stops answering does not leave every note stuck", async () => {
+  const state = await until(async () => { const seen = await look(); return seen.windows.length > 0 && seen.windows.every((w) => w.ready) && seen; }, "notes ready");
+  const id = state.windows[0].ids[0];
+  inNote(id, "(() => { const end = Date.now() + 9000; setTimeout(() => { while (Date.now() < end) {} }, 0); return true; })()").catch(() => {});
+  await wait(500);
+  await tell({ cmd: "open", section: "settings" });
+  await until(async () => await inWindow("!!document.querySelector('#size') && document.body.classList.contains('native')"), "settings");
+  await inWindow(`(document.querySelector('#size [data-size="small"]').click(), true)`);
+  await wait(3500);
+  const [first] = (await api.all()).notes;
+  await until(async () => (await inNote(first.id, "document.querySelector('#stage .words')?.textContent")) === first.text, "notes answer again");
+});
+
+test("many notes share one web process, and all come back if it crashes", async () => {
+  for (let i = 0; i < 20; i++) await api.add(`many ${i}`, `https://many${i}.example`);
+  const total = (await api.all()).notes.length;
+  const ready = (not) => until(async () => { const state = await look(); return state.windows.length === total && state.windows.every((w) => w.ready && w.process !== not) && state; }, "ready", 200);
+  const state = await ready();
+  assert.equal(new Set(state.windows.map((w) => w.process)).size, 1);
+  const killed = await tell({ cmd: "crash", id: state.windows[0].ids[0] });
+  await wait(500);
+  await ready(killed);
+  const added = (await api.add("after the crash", "https://after.example")).note;
+  await shows(added.id, "after the crash");
 });

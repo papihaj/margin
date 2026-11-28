@@ -54,7 +54,7 @@ final class FirstClickWebView: WKWebView {
 
 final class NoteWindow {
     let panel: NotePanel
-    let web: FirstClickWebView
+    private(set) var web: FirstClickWebView?
     var key: String
     private(set) var notes: [Note] = []
     var ready = false { didSet { push() } }
@@ -63,31 +63,22 @@ final class NoteWindow {
     var ids: [String] { notes.map(\.id) }
     var topID: String { notes.max { ($0.z, $0.createdAt) < ($1.z, $1.createdAt) }?.id ?? "" }
 
-    init(key: String, frame: NSRect, owner: AppDelegate) {
+    init(key: String, frame: NSRect, onTop: Bool) {
         self.key = key
-        let configuration = WKWebViewConfiguration()
-        configuration.userContentController.add(owner, name: "learn")
-        if #available(macOS 14.0, *) { configuration.preferences.inactiveSchedulingPolicy = .none }
-        web = FirstClickWebView(frame: NSRect(origin: .zero, size: Placement.size), configuration: configuration)
-        web.navigationDelegate = owner
-        web.setValue(false, forKey: "drawsBackground")
-        web.pageZoom = Placement.scale
         panel = NotePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = owner.onTop ? .floating : .normal
+        panel.level = onTop ? .floating : .normal
         panel.appearance = NSAppearance(named: .aqua)
-        panel.collectionBehavior = owner.onTop ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary] : [.canJoinAllSpaces, .stationary]
+        panel.collectionBehavior = onTop ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary] : [.canJoinAllSpaces, .stationary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.contentView = web
-        load(owner)
     }
 
-    func load(_ owner: AppDelegate) {
-        sent = ""
-        web.load(URLRequest(url: URL(string: "\(owner.address)/note")!, cachePolicy: .reloadIgnoringLocalCacheData))
+    func attach(_ view: FirstClickWebView) {
+        web = view
+        panel.contentView = view
     }
 
     func show(_ next: [Note]) {
@@ -98,7 +89,7 @@ final class NoteWindow {
     private func push() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard ready, let data = try? encoder.encode(notes) else { return }
+        guard ready, let web, let data = try? encoder.encode(notes) else { return }
         let json = String(decoding: data, as: UTF8.self)
         if json == sent { return }
         sent = json
@@ -106,13 +97,14 @@ final class NoteWindow {
     }
 
     func close() {
-        web.configuration.userContentController.removeScriptMessageHandler(forName: "learn")
+        web = nil
+        panel.contentView = nil
         panel.orderOut(nil)
         panel.close()
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     static let sizes: [String: CGFloat] = ["small": 0.85, "medium": 1, "large": 1.2]
     let settings = UserDefaults(suiteName: environment["MARGIN_SETTINGS"] ?? "local.margin.settings")!
     var routes: Routes!
@@ -130,6 +122,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var applying = false
     var signals: [DispatchSourceSignal] = []
     let allNotes = AllNotesWindow()
+    var host: WKWebView?
+    var hostReady = false
+    var waiting: [NoteWindow] = []
+    var restarts: [Date] = []
+    var restarting = false
+    var rebuilding = false
 
     var hidden: Bool {
         get { settings.bool(forKey: "hidden") }
@@ -153,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         Placement.scale = AppDelegate.sizes[size]!
         server = Server(routes: routes)
         server.start(port: wantedPort) { ready in
-            guard ready else { return self.fail("Margin is already running.", "If you can't find it, restart your Mac and open Margin again.") }
+            guard ready else { return self.fail("Margin can't start.", "If Margin is already open, use the note icon in your menu bar. If not, another app is using port \(wantedPort), which Margin needs.") }
             self.begin()
         }
     }
@@ -168,6 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func begin() {
+        library.tidy()
         installExtension()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.button?.image = stickyNoteIcon()
@@ -188,13 +187,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         NotificationCenter.default.addObserver(self, selector: #selector(applySoon), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         purging = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.library.purge() }
         watchForTests()
-        apply()
+        startHost()
         if !settings.bool(forKey: "welcomed") {
             settings.set(true, forKey: "welcomed")
             allNotes.open(owner: self, section: "setup")
         }
         print("Margin ready on \(address)")
         fflush(stdout)
+    }
+
+    func startHost() {
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(self, name: "learn")
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        if #available(macOS 14.0, *) { configuration.preferences.inactiveSchedulingPolicy = .none }
+        hostReady = false
+        host = WKWebView(frame: .zero, configuration: configuration)
+        host?.navigationDelegate = self
+        host?.uiDelegate = self
+        loadHost()
+    }
+
+    func loadHost() {
+        host?.load(URLRequest(url: URL(string: "\(address)/note")!, cachePolicy: .reloadIgnoringLocalCacheData))
+    }
+
+    func restartNotes() {
+        if restarting { return }
+        restarting = true
+        restarts = restarts.filter { Date().timeIntervalSince($0) < 60 } + [Date()]
+        let delay = restarts.count > 6 ? 30.0 : restarts.count > 3 ? 5.0 : 0
+        windows.forEach { $0.close() }
+        windows = []
+        waiting = []
+        dragged = nil
+        dragTimer?.invalidate()
+        host = nil
+        hostReady = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            self.restarting = false
+            self.rebuilding = true
+            self.startHost()
+        }
+    }
+
+    func requestView(for window: NoteWindow) {
+        waiting.append(window)
+        host?.evaluateJavaScript("void window.open('/note')", completionHandler: nil)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard webView === host, !waiting.isEmpty else { return nil }
+        let window = waiting.removeFirst()
+        let view = FirstClickWebView(frame: NSRect(origin: .zero, size: Placement.size), configuration: configuration)
+        view.navigationDelegate = self
+        view.setValue(false, forKey: "drawsBackground")
+        view.pageZoom = Placement.scale
+        window.attach(view)
+        return view
+    }
+
+    func close(_ window: NoteWindow) {
+        waiting.removeAll { $0 === window }
+        window.close()
+    }
+
+    func makeWindow(key: String, frame: NSRect) -> NoteWindow {
+        let window = NoteWindow(key: key, frame: frame, onTop: onTop)
+        requestView(for: window)
+        return window
     }
 
     @objc func applySoon() {
@@ -207,7 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func apply() {
-        guard dragged == nil, !NSScreen.screens.isEmpty else { return }
+        guard hostReady, dragged == nil, !NSScreen.screens.isEmpty else { return }
         let notes = library.notes
         var order: [String] = []
         var piles: [String: [Note]] = [:]
@@ -232,7 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             let near = spare.indices.filter { !ids.isDisjoint(with: spare[$0].ids) }
             if let at = near.first(where: { spare[$0].panel.frame == saved(key) }) ?? near.first { matched[key] = spare.remove(at: at) }
         }
-        spare.forEach { $0.close() }
+        spare.forEach { close($0) }
 
         var next: [NoteWindow] = []
         var unplaced: [(ids: [String], frame: NSRect)] = []
@@ -245,14 +306,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
                 unplaced.append((pile.map(\.id), spot))
                 frame = spot
             }
-            let window = matched[key] ?? NoteWindow(key: key, frame: frame!, owner: self)
+            let window = matched[key] ?? makeWindow(key: key, frame: frame!)
             window.key = key
             if window.panel.frame != frame! { window.panel.setFrame(frame!, display: true) }
             window.show(pile)
-            if fresh || (!hidden && !window.panel.isVisible) { window.panel.orderFrontRegardless() }
+            if fresh || (!hidden && !window.panel.isVisible) {
+                if rebuilding && !fresh && !onTop { window.panel.orderBack(nil) } else { window.panel.orderFrontRegardless() }
+            }
             next.append(window)
         }
         windows = next
+        rebuilding = false
         for item in unplaced {
             try? library.place(ids: item.ids, x: Double(item.frame.minX), y: Double(item.frame.maxY), onto: nil)
         }
@@ -260,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     func pickUp(_ window: NoteWindow, id: String, whole: Bool) {
         if !whole && window.notes.count > 1, var top = window.notes.first(where: { $0.id == id }) {
-            let rest = NoteWindow(key: window.key, frame: window.panel.frame, owner: self)
+            let rest = makeWindow(key: window.key, frame: window.panel.frame)
             rest.show(window.notes.filter { $0.id != id })
             windows.append(rest)
             if !hidden { rest.panel.orderFrontRegardless() }
@@ -334,6 +398,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     @objc func quit() { NSApp.terminate(nil) }
+
+    func flush(then done: @escaping (_ answered: Bool) -> Void) {
+        let pages = windows.compactMap { $0.ready ? $0.web : nil } as [WKWebView] + [allNotes.isOpen ? allNotes.web : nil].compactMap { $0 }
+        var left = pages.count
+        var finished = false
+        var stuck = Set(windows.compactMap { $0.ready ? $0.web.map(ObjectIdentifier.init) : nil })
+        func finish() {
+            if finished { return }
+            finished = true
+            done(stuck.isEmpty)
+        }
+        if left == 0 { return finish() }
+        for page in pages {
+            page.callAsyncJavaScript("await window.flush?.()", arguments: [:], in: nil, in: .page) { _ in
+                stuck.remove(ObjectIdentifier(page))
+                left -= 1
+                if left == 0 { finish() }
+            }
+        }
+        let limit = Timer(timeInterval: 2, repeats: false) { _ in finish() }
+        RunLoop.main.add(limit, forMode: .common)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if server == nil { return .terminateNow }
+        flush { _ in NSApp.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
     @objc func toggle() { setHidden(!hidden) }
     @objc func openAll() { allNotes.open(owner: self) }
     @objc func openSetup() { allNotes.open(owner: self, section: "setup") }
@@ -359,8 +451,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func redraw() {
+        flush { answered in self.rebuild(answered: answered) }
+    }
+
+    func rebuild(answered: Bool) {
+        if dragged != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.rebuild(answered: answered) }
+            return
+        }
         Placement.scale = AppDelegate.sizes[size]!
-        windows.forEach { $0.close() }
+        if !answered { return restartNotes() }
+        windows.forEach { close($0) }
         windows = []
         apply()
     }
@@ -369,7 +470,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     func report() {
         let connected = routes.browserSeen != nil
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "login": opensAtLogin, "connected": connected, "extensionFolder": extensionFolder.path])
+        let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
+            .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -398,18 +501,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === host && !hostReady {
+            hostReady = true
+            apply()
+        }
         windows.first { $0.web === webView }?.ready = true
         if webView === allNotes.web { report() }
     }
 
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        self.webView(webView, didFailProvisionalNavigation: navigation, withError: error)
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.windows.first { $0.web === webView }?.load(self) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            if webView === self.host { return self.loadHost() }
+            if self.windows.contains(where: { $0.web === webView }) { self.restartNotes() }
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        guard let window = windows.first(where: { $0.web === webView }) else { return }
-        window.ready = false
-        window.load(self)
+        if webView === allNotes.web {
+            webView.reload()
+            return
+        }
+        guard webView === host || windows.contains(where: { $0.web === webView }) else { return }
+        DispatchQueue.main.async {
+            if self.host === webView || self.windows.contains(where: { $0.web === webView }) { self.restartNotes() }
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -491,6 +610,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let facts: [String: Any] = [
             "windows": windows.map { window in
                 ["ids": window.ids, "top": window.topID, "visible": window.panel.isVisible, "level": window.panel.level.rawValue, "ready": window.ready,
+                 "process": window.web?.value(forKey: "_webProcessIdentifier") as? Int32 ?? 0,
                  "frame": [window.panel.frame.minX, window.panel.frame.minY, window.panel.frame.width, window.panel.frame.height]] as [String: Any]
             },
             "screen": NSScreen.screens.map { [$0.visibleFrame.minX, $0.visibleFrame.minY, $0.visibleFrame.width, $0.visibleFrame.height] },
@@ -509,6 +629,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             if let data = try? JSONSerialization.data(withJSONObject: result) { try? data.write(to: folder.appendingPathComponent("result.json"), options: .atomic) }
         }
         switch command["cmd"] as? String {
+        case "crash":
+            let pid = (window?.web ?? host)?.value(forKey: "_webProcessIdentifier") as? Int32 ?? 0
+            if pid > 0 { kill(pid, SIGKILL) }
+            answer(Int(pid))
         case "drag":
             guard let window, let x = command["x"] as? Double, let y = command["y"] as? Double else { return answer("missing") }
             pickUp(window, id: id, whole: command["whole"] as? Bool ?? true)
@@ -522,8 +646,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             allNotes.open(owner: self, section: command["section"] as? String)
             answer("done")
         case "eval":
-            let web: WKWebView? = id.isEmpty ? allNotes.web : window?.web
-            web?.evaluateJavaScript(command["js"] as? String ?? "") { value, error in answer(error.map { "error: \($0.localizedDescription)" } ?? value) }
+            guard let web: WKWebView = id.isEmpty ? allNotes.web : window?.web else { return answer("missing") }
+            web.evaluateJavaScript(command["js"] as? String ?? "") { value, error in answer(error.map { "error: \($0.localizedDescription)" } ?? value) }
         default: answer("unknown")
         }
     }
@@ -538,6 +662,7 @@ if CommandLine.arguments.contains("--serve") {
                 FileHandle.standardError.write(Data("Port \(wantedPort) is already in use.\n".utf8))
                 exit(1)
             }
+            routes.library.tidy()
             print("Margin service on http://127.0.0.1:\(server.port)")
             fflush(stdout)
         }

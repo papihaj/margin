@@ -6,6 +6,7 @@ globalThis.learnPaper = (() => {
     .paper *,.paper::before,.paper::after{box-sizing:border-box}
     .paper::before,.paper::after{pointer-events:none}
     .paper .words{position:relative;display:block;flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:none;margin:0;padding:0;outline:0;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;color:var(--ink);font:13px/1.5 ${FONT}}
+    .paper .words::-webkit-scrollbar{display:none}
     .paper .words:empty::before{content:attr(data-hint);opacity:.5}
     .paper .link{position:relative;display:block;flex:none;margin-top:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink);opacity:.68;font:10px/1.5 ${FONT};text-decoration:underline}
     .paper .link.warn{white-space:normal;opacity:1;color:#d6332b}

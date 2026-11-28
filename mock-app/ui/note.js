@@ -59,3 +59,4 @@ addEventListener("pointerup", async () => {
   }
 });
 addEventListener("pagehide", () => { if (current) save(current, { keepalive: true }); });
+window.flush = () => (current ? save(current) : null);

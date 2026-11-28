@@ -5,13 +5,6 @@ const sites = document.getElementById("sites");
 let site = null;
 let tab = "notes";
 if (native) document.body.classList.add("native");
-const siteOf = (url) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-};
 const none = document.getElementById("none");
 const rows = new Map();
 let offline = false;
@@ -45,16 +38,13 @@ function clear() {
 async function removePicked() {
   const ids = [...picked];
   if (!ids.length) return;
-  for (const id of ids) {
-    const row = rows.get(id);
-    if (row) row.dirty = false;
-    localStorage.removeItem(draftKey(id));
-  }
+  await Promise.all(ids.map((id) => rows.get(id)).filter(Boolean).map((row) => save(row)));
   try {
     await api("/api/notes/delete-many", { ids });
   } catch {
     return;
   }
+  for (const id of ids) if (!rows.get(id)?.dirty) localStorage.removeItem(draftKey(id));
   deleted = ids;
   picked.clear();
   clearTimeout(hideUndo);
@@ -90,7 +80,12 @@ function showDeleted(notes) {
     if (!ids.has(id)) { item.element.remove(); bin.delete(id); }
   }
   [...notes].sort((a, b) => b.deletedAt - a.deletedAt).forEach((note, index) => {
+    const looks = JSON.stringify(lookOf(note));
     let item = bin.get(note.id);
+    if (item && item.looks !== looks) {
+      item.element.remove();
+      item = null;
+    }
     if (!item) {
       const { sheet, link } = learnPaper.build(note, ...lookOf(note));
       link.target = native ? "_self" : "_blank";
@@ -100,7 +95,7 @@ function showDeleted(notes) {
       const foot = document.createElement("figcaption");
       foot.append(time, button);
       element.append(sheet, foot);
-      bin.set(note.id, (item = { element, time }));
+      bin.set(note.id, (item = { element, time, looks }));
     }
     item.time.textContent = left(note);
     const holder = document.getElementById("gone");
@@ -115,8 +110,8 @@ document.getElementById("remove").addEventListener("click", removePicked);
 document.getElementById("undo").addEventListener("click", undo);
 document.getElementById("done").addEventListener("click", clear);
 addEventListener("keydown", (event) => {
-  const writing = event.target.isContentEditable || (event.target === find && find.value);
-  if (writing) return;
+  const searching = event.target === find && !(event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey) && !find.value);
+  if (event.target.isContentEditable || searching) return;
   if (tab !== "notes" && event.key.toLowerCase() !== "z") return;
   const command = event.metaKey || event.ctrlKey;
   const run = command && event.key.toLowerCase() === "a" ? selectAll
@@ -139,11 +134,12 @@ list.addEventListener("mousedown", (event) => {
 list.addEventListener("click", (event) => { if (event.metaKey || event.ctrlKey) event.preventDefault(); });
 
 function filter() {
-  const wanted = find.value.trim().toLowerCase();
+  const flat = (text) => text.replace(/\s+/g, " ").toLowerCase();
+  const wanted = flat(find.value.trim());
   let shown = 0;
   for (const row of rows.values()) {
-    const text = `${typed(row)} ${row.url}`.toLowerCase();
-    const matches = (!site || siteOf(row.url) === site) && (!wanted || text.includes(wanted));
+    const text = flat(`${row.words.textContent} ${row.url} ${row.site}`);
+    const matches = (!site || row.site === site) && (!wanted || text.includes(wanted));
     row.sheet.hidden = !matches && document.activeElement !== row.words;
     shown += row.sheet.hidden ? 0 : 1;
   }
@@ -159,7 +155,7 @@ let drawn = "";
 function showSites(notes) {
   const found = new Map();
   for (const note of notes) {
-    const name = siteOf(note.url);
+    const name = note.site;
     const entry = found.get(name) ?? { count: 0, look: note.look };
     entry.count++;
     found.set(name, entry);
@@ -192,8 +188,8 @@ function show(notes) {
   }
   [...notes].sort((a, b) => b.createdAt - a.createdAt).forEach((note, index) => {
     let row = rows.get(note.id);
-    if (!row || (row.looks !== JSON.stringify(lookOf(note)) && document.activeElement !== row.words)) {
-      const next = Object.assign(makeRow(note), { url: note.url });
+    if (!row || (row.looks !== JSON.stringify(lookOf(note)) && !editing(row))) {
+      const next = Object.assign(makeRow(note), { url: note.url, site: note.site });
       next.sheet.querySelector(".link").target = native ? "_self" : "_blank";
       row?.sheet.replaceWith(next.sheet);
       rows.set(note.id, (row = next));
@@ -225,6 +221,9 @@ const colours = document.getElementById("colours");
 const papers = document.getElementById("papers");
 const papersToggle = document.getElementById("papers-toggle");
 let settings = {};
+const picker = Object.assign(document.createElement("input"), { type: "color", title: "Pick any colour" });
+picker.setAttribute("aria-label", "Pick any colour");
+picker.addEventListener("change", () => customize({ accent: picker.value }));
 let styled = "";
 
 async function customize(change) {
@@ -255,10 +254,10 @@ function showStyle(found) {
     button.setAttribute("aria-pressed", String(chosen === colour));
     return button;
   };
-  const own = Object.assign(document.createElement("input"), { type: "color", value: chosen ?? entry.look?.accent ?? "#f2b705", title: "Pick any colour" });
-  own.setAttribute("aria-label", "Pick any colour");
-  own.addEventListener("change", () => customize({ accent: own.value }));
-  colours.replaceChildren(auto, ...COLOURS.map(swatch), own);
+  picker.value = chosen ?? entry.look?.accent ?? "#f2b705";
+  if (!picker.isConnected) colours.replaceChildren(picker);
+  for (const child of [...colours.children]) if (child !== picker) child.remove();
+  picker.before(auto, ...COLOURS.map(swatch));
   const accent = chosen ?? entry.look?.accent;
   const top = papers.scrollTop;
   papers.replaceChildren(...learnTypes.families.flatMap(([, list]) => list).map(([slug, name]) => {
@@ -298,6 +297,7 @@ window.setState = (next) => {
   document.getElementById("connected-help").textContent = state.connected ? "Your browser is saving to Margin."
     : "Add the Margin extension once, in Chrome, Ardia, Edge or Brave. This turns green when you use it.";
   document.getElementById("dot").classList.toggle("on", Boolean(state.connected));
+  document.getElementById("folder-problem").hidden = state.folderReady !== false;
 };
 for (const button of document.querySelectorAll("[data-set]")) {
   button.addEventListener("click", () => send({ cmd: "set", name: button.dataset.set, value: button.getAttribute("aria-checked") !== "true" }));
@@ -315,7 +315,11 @@ const asked = new URLSearchParams(location.search).get("tab");
 if (document.getElementById(`tab-${asked}`)) open(asked);
 send({ cmd: "state" });
 
-find.addEventListener("input", filter);
+find.addEventListener("input", () => {
+  clear();
+  filter();
+});
+window.flush = () => Promise.all([...rows.values()].map((row) => save(row)));
 addEventListener("note-deleted", load);
 addEventListener("pagehide", () => rows.forEach((row) => save(row, { keepalive: true })));
 

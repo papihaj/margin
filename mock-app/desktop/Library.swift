@@ -39,6 +39,7 @@ struct Note: Codable, Equatable {
     var look: Look?
     var deletedAt: Double?
     var mates: [String]?
+    var site: String?
 
     init(id: String, text: String, url: String, title: String, createdAt: Double, style: String) {
         self.id = id
@@ -60,7 +61,7 @@ struct Note: Codable, Equatable {
         style = (try? values.decode(String.self, forKey: .style)) ?? ""
         x = try? values.decode(Double.self, forKey: .x)
         y = try? values.decode(Double.self, forKey: .y)
-        z = (try? values.decode(Int.self, forKey: .z)) ?? 0
+        z = max(-1_000_000_000, min(1_000_000_000, (try? values.decode(Int.self, forKey: .z)) ?? 0))
         group = try? values.decode(Group.self, forKey: .group)
         deletedAt = try? values.decode(Double.self, forKey: .deletedAt)
         mates = try? values.decode([String].self, forKey: .mates)
@@ -100,6 +101,12 @@ struct Shelf: Codable {
         notes = try values.decode([Note].self, forKey: .notes)
         deleted = try values.decodeIfPresent([Note].self, forKey: .deleted) ?? []
         sites = try values.decodeIfPresent([String: Site].self, forKey: .sites) ?? [:]
+    }
+}
+
+extension Shelf {
+    func differs(from other: Shelf) -> Bool {
+        notes != other.notes || deleted != other.deleted || sites != other.sites
     }
 }
 
@@ -143,6 +150,10 @@ func pageKey(_ address: String) -> String {
     return key
 }
 
+func sameWords(_ text: String) -> String {
+    text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+}
+
 func isColour(_ value: Any?) -> Bool {
     guard let text = value as? String else { return false }
     return text.count == 7 && text.hasPrefix("#") && text.dropFirst().allSatisfy { $0.isASCII && $0.isHexDigit }
@@ -150,6 +161,7 @@ func isColour(_ value: Any?) -> Bool {
 
 final class Library {
     static let limit = 2_000
+    static let longestAddress = 8_000
     static let keptAfterDelete: Double = 24 * 60 * 60 * 1_000
     private static let renamed = ["yellow": "fold", "pink": "washi", "pass": "boarding", "mint": "pin"]
 
@@ -157,11 +169,15 @@ final class Library {
     let papers: Papers
     var onChange: () -> Void = {}
     private var shelf: Shelf
+    private var unwritten = false
 
     init(directory: URL, papers: Papers) throws {
         self.papers = papers
-        file = directory.appendingPathComponent("notes.json")
+        let named = directory.appendingPathComponent("notes.json")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let linked = (try? FileManager.default.destinationOfSymbolicLink(atPath: named.path)) != nil
+        file = linked ? named.resolvingSymlinksInPath() : named
+        if linked && !FileManager.default.fileExists(atPath: file.path) { throw Refused(500, "\(named.path) could not be read, so nothing was changed. It points to a file that is missing.") }
         if FileManager.default.fileExists(atPath: file.path) {
             do {
                 shelf = try JSONDecoder().decode(Shelf.self, from: Data(contentsOf: file))
@@ -172,9 +188,10 @@ final class Library {
         } else {
             shelf = Shelf()
         }
+        let loaded = shelf
         arrange()
         _ = expire()
-        try write(shelf)
+        unwritten = shelf.differs(from: loaded) || !FileManager.default.fileExists(atPath: file.path)
     }
 
     private func current(_ style: String) -> String {
@@ -182,7 +199,17 @@ final class Library {
         return papers.order.contains(name) ? name : ""
     }
 
+    func tidy() {
+        if unwritten { unwritten = (try? write(shelf)) == nil }
+        let folder = file.deletingLastPathComponent()
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix("\(file.lastPathComponent).sb-") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
     private func arrange() {
+        let now = (Date().timeIntervalSince1970 * 1_000).rounded()
+        for index in shelf.deleted.indices where shelf.deleted[index].deletedAt == nil { shelf.deleted[index].deletedAt = now }
         for (name, site) in shelf.sites { shelf.sites[name]?.style = current(site.style) }
         for name in shelf.sites.keys.sorted() where shelf.sites[name]!.style.isEmpty { shelf.sites[name]!.style = pick(avoiding: shelf.sites) }
         for index in shelf.notes.indices { shelf.notes[index].style = style(for: shelf.notes[index].url) }
@@ -237,7 +264,8 @@ final class Library {
     private func dressed(_ notes: [Note]) -> [Note] {
         notes.map { note in
             var next = note
-            next.look = look(of: siteOf(note.url))
+            next.site = siteOf(note.url)
+            next.look = look(of: next.site!)
             if let group = note.group { next.group?.look = look(of: group.site) }
             return next
         }
@@ -269,11 +297,14 @@ final class Library {
         let text = ((value as? String) ?? "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { throw Refused(400, "The note is empty.") }
-        return String(text.prefix(Library.limit))
+        var kept = Substring(text.prefix(Library.limit))
+        while kept.utf16.count > Library.limit { kept.removeLast() }
+        if kept.isEmpty { throw Refused(400, "The note is too long.") }
+        return String(kept)
     }
 
     func add(url: Any?, title: Any?, text: Any?, look: Any?) throws -> (status: String, note: Note) {
-        let address = String(((url as? String) ?? "").prefix(2_000))
+        let address = String(((url as? String) ?? "").prefix(Library.longestAddress))
         guard address.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil else { throw Refused(400, "Only web pages can be saved.") }
         let saying = try words(text)
         return try change {
@@ -282,7 +313,9 @@ final class Library {
             if shelf.sites[name]?.look == nil, let colours = look as? [String: Any], isColour(colours["paper"]), isColour(colours["accent"]) {
                 shelf.sites[name]?.look = Look(paper: colours["paper"] as! String, accent: colours["accent"] as! String)
             }
-            if let same = shelf.notes.first(where: { pageKey($0.url) == pageKey(address) && $0.text.lowercased() == saying.lowercased() }) {
+            let page = pageKey(address)
+            let words = sameWords(saying)
+            if let same = shelf.notes.first(where: { pageKey($0.url) == page && sameWords($0.text) == words }) {
                 let pile = members(of: same)
                 let top = pile.map(\.z).max()! + 1
                 for at in shelf.notes.indices where pile.contains(where: { $0.id == shelf.notes[at].id }) {
@@ -301,16 +334,20 @@ final class Library {
 
     func update(id: Any?, text: Any?) throws {
         let at = try index(id)
-        let saying = try words(text)
-        try change { shelf.notes[at].text = saying }
+        let sent = ((text as? String) ?? "").replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if sent.utf16.count > max(Library.limit, shelf.notes[at].text.utf16.count) { throw Refused(400, "The note is too long.") }
+        if sent.isEmpty { throw Refused(400, "The note is empty.") }
+        try change { shelf.notes[at].text = sent }
     }
 
     private func trash(_ ids: [String]) -> Int {
-        let going = shelf.notes.filter { ids.contains($0.id) }
+        let leaving = Set(ids)
+        let going = shelf.notes.filter { leaving.contains($0.id) }
         let now = (Date().timeIntervalSince1970 * 1_000).rounded()
         for note in going {
             var gone = note
-            gone.mates = members(of: note).map(\.id).filter { $0 != note.id }
+            let staying = members(of: note).map(\.id).filter { !leaving.contains($0) }
+            gone.mates = staying.count > 20 ? Array(staying.prefix(10) + staying.suffix(10)) : staying
             gone.deletedAt = now
             shelf.deleted.append(gone)
         }
@@ -334,16 +371,25 @@ final class Library {
     func restore(ids: Any?) throws -> Int {
         guard let ids = ids as? [String] else { throw Refused(400, "Nothing was chosen.") }
         return try change {
-            let back = shelf.deleted.filter { ids.contains($0.id) }
-            shelf.deleted.removeAll { ids.contains($0.id) }
+            let chosen = Set(ids)
+            let back = shelf.deleted.filter { chosen.contains($0.id) }
+            shelf.deleted.removeAll { chosen.contains($0.id) }
             for entry in back {
                 var note = entry
                 note.deletedAt = nil
                 note.mates = nil
-                if let group = note.group, let mate = shelf.notes.firstIndex(where: { (entry.mates ?? []).contains($0.id) && ($0.group == nil || $0.group?.id == group.id) }) {
-                    if shelf.notes[mate].group == nil { shelf.notes[mate].group = group }
-                    note.x = shelf.notes[mate].x
-                    note.y = shelf.notes[mate].y
+                if let group = note.group {
+                    let still = shelf.notes.filter { $0.group?.id == group.id }
+                    if let first = still.first {
+                        note.group = first.group
+                        note.x = first.x
+                        note.y = first.y
+                        if still.contains(where: { $0.z == note.z }) { note.z = still.map(\.z).max()! + 1 }
+                    } else if let mate = shelf.notes.firstIndex(where: { (entry.mates ?? []).contains($0.id) && $0.group == nil }) {
+                        shelf.notes[mate].group = group
+                        note.x = shelf.notes[mate].x
+                        note.y = shelf.notes[mate].y
+                    }
                 }
                 shelf.notes.append(note)
             }
@@ -424,6 +470,7 @@ final class Library {
                 for at in shelf.notes.indices where siteOf(shelf.notes[at].url) == name { shelf.notes[at].style = paper }
                 for at in shelf.deleted.indices where siteOf(shelf.deleted[at].url) == name { shelf.deleted[at].style = paper }
                 for at in shelf.notes.indices where shelf.notes[at].group?.site == name { shelf.notes[at].group?.style = paper }
+                for at in shelf.deleted.indices where shelf.deleted[at].group?.site == name { shelf.deleted[at].group?.style = paper }
             }
             if accent is NSNull { shelf.sites[name]?.accent = nil }
             if let colour = accent as? String { shelf.sites[name]?.accent = colour }

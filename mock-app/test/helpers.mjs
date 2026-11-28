@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
-export const binary = join(root, "build/Margin.app/Contents/MacOS/Margin");
+export const binary = process.env.MARGIN_BINARY ?? join(root, "build/Margin.app/Contents/MacOS/Margin");
 export const folder = () => mkdtempSync(join(tmpdir(), "margin-"));
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export const types = () => readFileSync(join(root, "extension/types.js"), "utf8");

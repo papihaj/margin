@@ -63,7 +63,7 @@ function hueOf(hex) {
 
 async function pictureShades(url) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(1_800), credentials: "omit" });
+    const response = await fetch(url, { signal: AbortSignal.timeout(700), credentials: "omit" });
     if (!response.ok) return [];
     const blob = await response.blob();
     if (blob.type.includes("svg")) {
@@ -131,35 +131,56 @@ async function mixLook(raw, url) {
   return { paper: tint(main), accent: main };
 }
 
-async function save(tab) {
+function firstPart(text, most = 2_000) {
+  if (text.length <= most) return { highlight: text };
+  let end = text.slice(0, most + 1).search(/\s\S*$/);
+  if (end < most - 80) end = /[\uD800-\uDBFF]/.test(text[most - 1]) ? most - 1 : most;
+  return { highlight: text.slice(0, end), shortened: true };
+}
+
+const draftOf = (url) => `own:${/#[/!]/.test(url) ? url : url.split("#")[0]}`;
+async function keptDraft(url) {
+  const all = await ext.storage.local.get(null);
+  const mine = Object.keys(all).filter((key) => key === "own" || key.startsWith("own:"));
+  const old = mine.filter((key) => !(Date.now() - all[key]?.at < KEPT_FOR));
+  if (old.length) await ext.storage.local.remove(old);
+  const key = [draftOf(url), "own"].find((name) => mine.includes(name) && !old.includes(name));
+  return key && all[key].text;
+}
+
+async function save(tab, picked) {
   const wanted = stillWanted(tab.id);
-  const found = await inPage(tab, { type: "selection" });
-  if (!found) return;
-  if (!found.reason) found.look = await mixLook(found.look, found.url);
-  if (!found.highlight) {
-    if (found.reason) return toast(tab, found.reason, "warn");
-    const { own } = await ext.storage.local.get("own");
-    const site = await api(`/api/style?url=${encodeURIComponent(found.url)}`, undefined, 1_500);
-    if (!wanted()) return;
-    return inPage(tab, { type: "own", style: site.style, look: site.look ?? found.look, url: found.url, title: found.title, kept: own && Date.now() - own.at < KEPT_FOR ? own.text : undefined });
+  let found = await inPage(tab, { type: "selection" });
+  const open = !found || (!found.highlight && (!found.reason || found.pickable));
+  if (picked?.trim() && open && /^https?:/i.test(tab.url ?? "")) {
+    found = { url: tab.url, title: tab.title ?? "", ...firstPart(picked.trim()) };
   }
-  const result = await api("/api/notes/add", { url: found.url, title: found.title, text: found.highlight, look: found.look }, SOON);
+  if (!found) return;
+  if (!found.highlight && found.reason) return toast(tab, found.reason, "warn");
+  const kept = await keptDraft(found.url);
+  const site = await api(`/api/style?url=${encodeURIComponent(found.url)}`, undefined, 1_500);
+  const look = site.look ?? (await mixLook(found.look, found.url));
+  if (!found.highlight) {
+    if (!wanted()) return;
+    return inPage(tab, { type: "own", style: site.style, look, url: found.url, title: found.title, kept });
+  }
+  const result = await api("/api/notes/add", { url: found.url, title: found.title, text: found.highlight, look }, SOON);
   if (!wanted()) return;
   if (result.error) return toast(tab, result.error, "warn");
   if (result.status === "duplicate") return toast(tab, "You already have that note. It is by your cursor now.");
   if (found.shortened) await toast(tab, "Your highlight was long, so only its first part was saved.", "warn");
 }
 
-async function handleCommand(name, tab) {
+async function handleCommand(name, tab, picked) {
   if (name === "all") return ext.tabs.create({ url: `${SERVICE}/notes` });
   if (name !== "save") return;
   tab ??= (await ext.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-  if (tab?.id) await save(tab);
+  if (tab?.id) await save(tab, picked);
 }
 
 ext.commands.onCommand.addListener(handleCommand);
 
-ext.contextMenus.onClicked.addListener((info, tab) => handleCommand(info.menuItemId, tab));
+ext.contextMenus.onClicked.addListener((info, tab) => handleCommand(info.menuItemId, tab, info.selectionText));
 
 const onKey = (tabId) => `on:${tabId}`;
 const isOn = async (tabId) => Boolean((await ext.storage.session.get(onKey(tabId)))[onKey(tabId)]);
@@ -288,10 +309,15 @@ ext.runtime.onInstalled.addListener(async () => {
 })();
 
 const ROUTES = {
-  "own-keep": ({ text }) => (text ? ext.storage.local.set({ own: { text, at: Date.now() } }) : ext.storage.local.remove("own")).then(() => ({})),
+  "own-keep": async ({ url, text }, sender) => {
+    const key = draftOf(url ?? sender.tab?.url ?? "");
+    await ext.storage.local.remove("own");
+    await (text ? ext.storage.local.set({ [key]: { text, at: Date.now() } }) : ext.storage.local.remove(key));
+    return {};
+  },
   "own-add": async ({ url, title, text, look }) => {
     const result = await api("/api/notes/add", { url, title, text, look }, SOON);
-    if (!result.error) await ext.storage.local.remove("own");
+    if (!result.error) await ext.storage.local.remove([draftOf(url), "own"]);
     return result;
   },
   save: (_, sender) => handleCommand("save", sender.tab).then(() => ({})),

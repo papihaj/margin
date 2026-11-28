@@ -28,18 +28,27 @@ const pages = {
   "/long": html(`<p id="p">${"word ".repeat(900)}</p>`),
   "/fields": html('<input id="secret" type="password" value="hunter2"><input id="plain" value="typed words here"><textarea id="area">area words</textarea><iframe></iframe>'),
   "/strict": html('<p id="p">Strict page words.</p>', "", ""),
+  "/code": html('<pre id="p">def add(a, b):\n    if a:\n        return a + b\n\n\n\n    return b</pre><ul id="list"><li>one</li><li>two</li></ul>'),
+  "/boxes": html('<input id="email" type="email" value="a@b.co"><input id="number" type="number" value="5">'),
+  "/brs": html('<p><span id="p">A line that ends with a break.</span><br>next line</p><textarea id="ro" aria-readonly="true">code view</textarea>'),
+  "/other": html('<p id="p">Other page.</p>'),
+  "/slow": html('<p id="p">Slow icon page.</p>', "", '<link rel="icon" href="/hang">'),
+  "/full": html('<p id="p">Words beside a full screen figure.</p><figure id="figure" style="background:#fff"><p id="inside">Words inside the figure.</p></figure><img id="image" width="300" height="200" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs="><button id="go" onclick="document.getElementById(this.dataset.of).requestFullscreen()">Full screen</button>'),
+  "/shadow-secret": html('<div id="host"></div><script>const root=document.getElementById("host").attachShadow({mode:"open"});root.innerHTML=\'<input id="s" type="password" value="hunter2">\';</script>'),
   "/keys": html('<p id="p">Keys page.</p><script>window.keys=[];addEventListener("keydown",(e)=>window.keys.push(e.key))</script>'),
 };
 
 before(async () => {
   app = await start({ data, env: { MARGIN_EXTENSION_DIR: copy } });
   api = client(app.address);
+  api.port = app.port;
   copyExtension(copy);
   const background = join(copy, "background.js");
   writeFileSync(background, readFileSync(background, "utf8").replace("http://127.0.0.1:4777", app.address));
   web = createServer((request, response) => {
     const headers = { "content-type": "text/html" };
     if (request.url === "/strict") headers["content-security-policy"] = "default-src 'none'; require-trusted-types-for 'script'";
+    if (request.url === "/hang") return setTimeout(() => response.writeHead(404).end(), 4000);
     response.writeHead(200, headers).end(pages[request.url] ?? "");
   });
   await new Promise((done) => web.listen(0, "127.0.0.1", done));
@@ -192,6 +201,212 @@ test("marks a page it cannot read", async () => {
   assert.equal(await press(), "!");
 });
 
+test("keeps line breaks and indentation", async () => {
+  await go("/code");
+  await choose("p");
+  await press();
+  assert.ok((await notes()).some((n) => n.text === "def add(a, b):\n    if a:\n        return a + b\n\n    return b"), JSON.stringify((await notes()).at(-1).text));
+});
+
+test("saves promptly when a site's icon is slow", async () => {
+  await go("/slow");
+  await choose("p");
+  const began = Date.now();
+  await press();
+  assert.ok(Date.now() - began < 1500, `${Date.now() - began} ms`);
+  assert.ok((await notes()).some((n) => n.text === "Slow icon page."));
+});
+
+test("a blank note opens while an email or number box has the cursor", async () => {
+  await go("/boxes");
+  await page.focus("#email");
+  await press();
+  await wait(300);
+  await page.keyboard.type("note from an email box");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "note from an email box"));
+});
+
+test("an unfinished note keeps the cursor at the end, and stays on its own page", async () => {
+  await go("/other");
+  await press();
+  await page.keyboard.type("buy milk");
+  await wait(300);
+  await page.keyboard.press("Escape");
+  await go("/warm");
+  await press();
+  await wait(300);
+  await page.keyboard.type("elsewhere");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "elsewhere" && n.url.endsWith("/warm")), JSON.stringify((await notes()).at(-1)));
+  await go("/other");
+  await press();
+  await wait(300);
+  await page.keyboard.type(" and eggs");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "buy milk and eggs" && n.url.endsWith("/other")), JSON.stringify((await notes()).at(-1)));
+});
+
+test("pressing the keys again does not wipe a note being typed", async () => {
+  await go("/keys");
+  await press();
+  await page.keyboard.type("keep me");
+  await press();
+  await wait(300);
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text.endsWith("keep me")), JSON.stringify((await notes()).at(-1).text));
+});
+
+test("a typed note that is too long is not cut or lost", async () => {
+  await go("/other");
+  await press();
+  await page.evaluate(() => 0);
+  await page.keyboard.insertText("y".repeat(2100));
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok(!(await notes()).some((n) => n.text.startsWith("yyyy")));
+  assert.equal(await page.locator("learn-notes").count(), 1);
+  for (let i = 0; i < 100; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "y".repeat(2000)));
+});
+
+test("offers Save note on a line that ends in a break, and beside read-only code boxes", async () => {
+  await go("/brs");
+  await turn(true);
+  await page.evaluate(() => { document.getElementById("ro").focus(); const p = document.querySelector("p"); const range = document.createRange(); range.setStart(p.firstChild, 0); range.setEnd(p, 2); getSelection().removeAllRanges(); getSelection().addRange(range); });
+  await page.dispatchEvent("body", "mouseup");
+  await wait(400);
+  assert.equal(await page.locator("learn-offer").count(), 1);
+  await turn(false);
+});
+
+test("offers Save note for words picked in a read-only code box", async () => {
+  await go("/brs");
+  await turn(true);
+  await page.evaluate(() => { const box = document.getElementById("ro"); box.focus(); box.setSelectionRange(0, 9); });
+  const box = await page.locator("#ro").boundingBox();
+  await page.evaluate(([x, y]) => dispatchEvent(new MouseEvent("mouseup", { clientX: x, clientY: y, bubbles: true })), [box.x + 20, box.y + 10]);
+  await wait(400);
+  assert.equal(await page.locator("learn-offer").count(), 1);
+  await page.mouse.click(box.x + 20, box.y + 10 + 30);
+  await wait(700);
+  assert.ok((await notes()).some((n) => n.text === "code view"));
+  await turn(false);
+});
+
+test("a long right-click highlight with emoji is saved up to a whole word", async () => {
+  await go("/boxes");
+  const picked = `${"word ".repeat(399)}abcd\u{1F600} tail`;
+  await worker.evaluate(async (text) => { const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); await handleCommand("save", tab, text); }, picked);
+  await wait(600);
+  const note = (await notes()).find((n) => n.url.endsWith("/boxes") && n.text.startsWith("word word"));
+  assert.ok(note && note.text.endsWith("word"), note?.text.slice(-20));
+});
+
+test("right-click does not save what Margin refuses to read", async () => {
+  await go("/fields");
+  await page.focus("#secret");
+  await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); await handleCommand("save", tab, "hunter2"); });
+  await wait(500);
+  assert.ok(!JSON.stringify(await api.all()).includes("hunter2"));
+});
+
+const fullScreen = async (id) => {
+  await go("/full");
+  await page.evaluate((name) => (document.getElementById("go").dataset.of = name), id);
+  await page.click("#go");
+  await page.waitForFunction(() => document.fullscreenElement);
+};
+
+for (const id of ["figure", "image"]) {
+  test(`a note can be written while a ${id} fills the screen`, async () => {
+    await fullScreen(id);
+    await press();
+    await wait(700);
+    await page.keyboard.type(`written over the ${id}`);
+    await page.keyboard.press("Enter");
+    await wait(700);
+    assert.ok((await notes()).some((n) => n.text.endsWith(`written over the ${id}`)));
+  });
+}
+
+test("writing a note leaves a whole-page full screen as it is", async () => {
+  await go("/full");
+  await page.evaluate(() => (document.getElementById("go").onclick = () => document.documentElement.requestFullscreen()));
+  await page.click("#go");
+  await page.waitForFunction(() => document.fullscreenElement);
+  await press();
+  await wait(700);
+  await page.keyboard.type("written on the full page");
+  await page.keyboard.press("Enter");
+  await wait(700);
+  assert.ok((await notes()).some((n) => n.text.endsWith("written on the full page")));
+  assert.equal(await page.evaluate(() => document.fullscreenElement === document.documentElement), true);
+  await page.evaluate(() => document.exitFullscreen());
+});
+
+test("no dead button shows while something fills the screen, and the keys still save", async () => {
+  await fullScreen("figure");
+  await turn(true);
+  await wait(300);
+  await page.locator("#inside").selectText();
+  await page.evaluate(() => dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
+  await wait(500);
+  assert.equal(await page.locator("learn-offer").count(), 0);
+  await press();
+  await wait(700);
+  assert.ok((await notes()).some((n) => n.text === "Words inside the figure."));
+  await turn(false);
+  await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+});
+
+test("never saves from a password box tucked inside a component", async () => {
+  await go("/shadow-secret");
+  await page.evaluate(() => { const field = document.getElementById("host").shadowRoot.getElementById("s"); field.focus(); field.select(); });
+  const before = (await notes()).length;
+  await press();
+  await wait(500);
+  assert.equal((await notes()).length, before);
+});
+
+test("a highlight full of spaces is saved quickly", async () => {
+  await go("/code");
+  await page.evaluate(() => { const p = document.getElementById("p"); p.textContent = `start${" ".repeat(60000)}end`; getSelection().selectAllChildren(p); });
+  const began = Date.now();
+  await press();
+  assert.ok(Date.now() - began < 3000, `${Date.now() - began} ms`);
+});
+
+test("saves a right-click highlight the page cannot report, as in a PDF", async () => {
+  await go("/boxes");
+  await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); await handleCommand("save", tab, "words picked in a document viewer"); });
+  await wait(500);
+  assert.ok((await notes()).some((n) => n.text === "words picked in a document viewer"));
+});
+
+test("after a failed save the typing stays in the note", async () => {
+  await go("/keys");
+  await press();
+  await page.keyboard.type("held");
+  await app.stop();
+  try {
+    await page.keyboard.press("Enter");
+    await wait(800);
+    await page.evaluate(() => (window.keys = []));
+    await page.keyboard.type("on");
+    assert.deepEqual(await page.evaluate(() => window.keys), []);
+    await page.keyboard.press("Escape");
+  } finally {
+    app = await start({ data, port: api.port, env: { MARGIN_EXTENSION_DIR: copy } });
+  }
+});
+
 test("the practice page works", async () => {
   await page.goto(`${app.address}/demo`);
   await page.bringToFront();
@@ -265,6 +480,101 @@ test("words can be edited in the window", async () => {
   await page.keyboard.type("rewritten in the window");
   await wait(900);
   assert.ok((await notes()).some((n) => n.text === "rewritten in the window"));
+});
+
+test("deleting never takes notes that a search has hidden", async () => {
+  await openWindow();
+  const total = (await notes()).length;
+  await page.click("#all");
+  await page.fill("#find", "own thought");
+  await page.locator("h1").click();
+  await page.keyboard.press("Backspace");
+  await wait(600);
+  assert.equal((await notes()).length, total);
+  await page.fill("#find", "");
+  await page.focus("#find");
+  await page.keyboard.press("Backspace");
+  await wait(600);
+  assert.equal((await notes()).length, total);
+});
+
+test("words changed elsewhere show after the page loses focus, and are not overwritten", async () => {
+  await openWindow();
+  const words = page.locator("#notes .words").first();
+  const [first] = [...(await notes())].sort((a, b) => b.createdAt - a.createdAt);
+  await words.click();
+  await page.keyboard.press("End");
+  await page.evaluate(() => { document.hasFocus = () => false; dispatchEvent(new Event("blur")); });
+  await api.call("/api/notes/update", { id: first.id, text: "changed somewhere else" });
+  await wait(2200);
+  assert.equal(await words.textContent(), "changed somewhere else");
+});
+
+test("an emptied note stays empty while you are away copying new words", async () => {
+  await openWindow();
+  const words = page.locator("#notes .words").first();
+  await words.evaluate((node) => { node.focus(); node.textContent = ""; node.dispatchEvent(new Event("input")); document.hasFocus = () => false; node.dispatchEvent(new FocusEvent("blur")); });
+  await wait(1800);
+  assert.equal(await words.textContent(), "");
+  assert.ok(await words.evaluate((node) => document.activeElement === node));
+});
+
+test("an emptied note you left still takes newer words", async () => {
+  await openWindow();
+  const words = page.locator("#notes .words").first();
+  const [first] = [...(await notes())].sort((a, b) => b.createdAt - a.createdAt);
+  await words.evaluate((node) => { node.focus(); node.textContent = ""; node.dispatchEvent(new Event("input")); document.hasFocus = () => false; node.dispatchEvent(new FocusEvent("blur")); });
+  await api.call("/api/notes/update", { id: first.id, text: "written while you were away" });
+  await wait(2200);
+  assert.equal(await words.textContent(), "written while you were away");
+});
+
+test("an emptied note comes back with its words after reopening", async () => {
+  await openWindow();
+  const words = page.locator("#notes .words").first();
+  const before = await words.textContent();
+  await words.evaluate((node) => { node.focus(); node.textContent = ""; node.dispatchEvent(new Event("input")); });
+  await openWindow();
+  assert.equal(await page.locator("#notes .words").first().textContent(), before);
+});
+
+test("an old unsaved draft never replaces newer words", async () => {
+  await openWindow();
+  const [first] = [...(await notes())].sort((a, b) => b.createdAt - a.createdAt);
+  await page.route("**/api/notes/update", (route) => route.abort());
+  await page.locator("#notes .words").first().evaluate((node) => { node.focus(); node.textContent = "draft that failed"; node.dispatchEvent(new Event("input")); });
+  await wait(800);
+  await page.unroute("**/api/notes/update");
+  await page.goto("about:blank");
+  await page.route("**/api/notes/update", (route) => route.abort());
+  await api.call("/api/notes/update", { id: first.id, text: "newer words" });
+  await page.unroute("**/api/notes/update");
+  await openWindow();
+  await wait(1200);
+  assert.equal((await notes()).find((n) => n.id === first.id).text, "newer words");
+});
+
+test("every paper keeps its delete button clickable", async () => {
+  await openWindow();
+  const blocked = await page.evaluate(() => {
+    const out = [];
+    const holder = document.getElementById("notes");
+    for (const [, list] of learnTypes.families) {
+      for (const [slug] of list) {
+        const sheet = learnPaper.build({ text: "words", url: "https://example.com" }, slug).sheet;
+        const button = Object.assign(document.createElement("button"), { className: "delete", textContent: "\u2715" });
+        sheet.append(button);
+        holder.prepend(sheet);
+        sheet.scrollIntoView({ block: "center" });
+        button.style.opacity = "1";
+        const box = button.getBoundingClientRect();
+        if (document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== button) out.push(slug);
+        sheet.remove();
+      }
+    }
+    return out;
+  });
+  assert.deepEqual(blocked, []);
 });
 
 test("setup and settings read well in a browser and fit a narrow window", async () => {
