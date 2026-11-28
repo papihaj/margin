@@ -286,10 +286,10 @@ function open(name) {
 for (const button of document.querySelectorAll("nav button")) button.addEventListener("click", () => open(button.dataset.tab));
 
 const send = (message) => native?.postMessage(message);
-const state = { hidden: false, onTop: true, login: false, size: "medium" };
+const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false };
 window.setState = (next) => {
   Object.assign(state, next);
-  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login]]) {
+  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact]]) {
     document.getElementById(id).setAttribute("aria-checked", String(on));
   }
   for (const button of document.querySelectorAll("#size button")) button.setAttribute("aria-pressed", String(button.dataset.size === state.size));

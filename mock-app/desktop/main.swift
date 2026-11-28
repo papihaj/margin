@@ -65,6 +65,10 @@ final class NoteWindow {
         }
     }
     private var sent = ""
+    var compact = false { didSet { push() } }
+    var factor: CGFloat = 1 { didSet { zoom() } }
+
+    func zoom() { web?.pageZoom = Placement.scale * factor }
 
     var ids: [String] { notes.map(\.id) }
     var topID: String { notes.max { ($0.z, $0.createdAt) < ($1.z, $1.createdAt) }?.id ?? "" }
@@ -85,6 +89,7 @@ final class NoteWindow {
     func attach(_ view: FirstClickWebView) {
         web = view
         panel.contentView = view
+        zoom()
     }
 
     func show(_ next: [Note]) {
@@ -96,10 +101,10 @@ final class NoteWindow {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard ready, let web, let data = try? encoder.encode(notes) else { return }
-        let json = String(decoding: data, as: UTF8.self)
-        if json == sent { return }
-        sent = json
-        web.evaluateJavaScript("window.show(\(json))", completionHandler: nil)
+        let call = "window.show(\(String(decoding: data, as: UTF8.self)), \(compact))"
+        if call == sent { return }
+        sent = call
+        web.evaluateJavaScript(call, completionHandler: nil)
     }
 
     func close() {
@@ -143,6 +148,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var onTop: Bool {
         get { settings.object(forKey: "onTop") as? Bool ?? true }
         set { settings.set(newValue, forKey: "onTop") }
+    }
+    var compact: Bool {
+        get { settings.bool(forKey: "compact") }
+        set { settings.set(newValue, forKey: "compact") }
     }
     var size: String {
         get { settings.string(forKey: "size").flatMap { AppDelegate.sizes[$0] == nil ? nil : $0 } ?? "medium" }
@@ -253,10 +262,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard webView === host, !waiting.isEmpty else { return nil }
         let window = waiting.removeFirst()
-        let view = FirstClickWebView(frame: NSRect(origin: .zero, size: Placement.size), configuration: configuration)
+        let view = FirstClickWebView(frame: NSRect(origin: .zero, size: window.panel.frame.size), configuration: configuration)
         view.navigationDelegate = self
         view.setValue(false, forKey: "drawsBackground")
-        view.pageZoom = Placement.scale
         window.attach(view)
         return view
     }
@@ -276,6 +284,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     func makeWindow(key: String, frame: NSRect) -> NoteWindow {
         let window = NoteWindow(key: key, frame: frame, onTop: onTop)
+        window.compact = compact
+        window.factor = frame.width / Placement.size.width
         requestView(for: window)
         return window
     }
@@ -301,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         }
         func saved(_ key: String) -> NSRect? {
             guard let first = piles[key]?.first, let x = first.x, let y = first.y else { return nil }
-            let frame = Placement.frame(x: x, y: y)
+            let frame = Placement.frame(x: x, y: y, by: CGFloat(first.scale ?? 1))
             return Placement.fit(frame, on: Placement.screen(holding: NSPoint(x: frame.midX, y: frame.midY)))
         }
 
@@ -330,6 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             }
             let window = matched[key] ?? makeWindow(key: key, frame: frame!)
             window.key = key
+            window.factor = CGFloat(pile.first?.scale ?? 1)
             if window.panel.frame != frame! { window.panel.setFrame(frame!, display: true) }
             window.show(pile)
             if fresh || (!hidden && !window.panel.isVisible) {
@@ -367,6 +378,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         RunLoop.main.add(dragTimer!, forMode: .common)
     }
 
+    func startResize(_ window: NoteWindow, corner: String) {
+        guard dragged == nil, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+        dragged = window
+        let start = window.panel.frame
+        let was = window.factor
+        let from = NSEvent.mouseLocation
+        let right = corner.hasSuffix("r")
+        let bottom = corner.hasPrefix("b")
+        dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            guard let self, self.dragged === window else { return timer.invalidate() }
+            if NSEvent.pressedMouseButtons & 1 == 1 {
+                let at = NSEvent.mouseLocation
+                let across = (at.x - from.x) * (right ? 1 : -1)
+                let down = (from.y - at.y) * (bottom ? 1 : -1)
+                let ratio = 1 + (across / start.width + down / start.height) / 2
+                window.factor = CGFloat(Library.sized(Double(was * ratio)))
+                let size = Placement.size(by: window.factor)
+                window.panel.setFrame(NSRect(x: right ? start.minX : start.maxX - size.width, y: bottom ? start.maxY - size.height : start.minY, width: size.width, height: size.height), display: true)
+                return
+            }
+            timer.invalidate()
+            self.dragged = nil
+            let frame = window.panel.frame
+            do {
+                try self.library.resize(ids: window.ids, scale: Double(window.factor), x: Double(frame.minX), y: Double(frame.maxY))
+            } catch {
+                self.applySoon()
+            }
+        }
+        RunLoop.main.add(dragTimer!, forMode: .common)
+    }
+
     func followDrag() {
         guard let window = dragged, !NSScreen.screens.isEmpty else { return }
         let at = NSEvent.mouseLocation
@@ -384,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let paper = Placement.paper(in: frame)
         func gap(_ other: NoteWindow) -> CGFloat {
             let under = Placement.paper(in: other.panel.frame)
-            return max(abs(under.minX - paper.minX), abs(under.minY - paper.minY))
+            return max(abs(under.midX - paper.midX), abs(under.midY - paper.midY))
         }
         let target = windows.filter { $0 !== window && $0.panel.isVisible }.min { gap($0) < gap($1) }
         let onto = target.flatMap { gap($0) <= Placement.stacking ? $0 : nil }
@@ -498,7 +541,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -507,6 +550,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "onTop":
             onTop = value as? Bool ?? true
             redraw()
+        case "compact":
+            compact = value as? Bool ?? false
+            windows.forEach { $0.compact = compact }
         case "size":
             guard let next = value as? String, AppDelegate.sizes[next] != nil else { return }
             size = next
@@ -574,6 +620,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         if body["cmd"] as? String == "drag" {
             guard let window = windows.first(where: { $0.web === message.webView }) else { return }
             return startDrag(window, id: body["id"] as? String ?? "", whole: body["whole"] as? Bool ?? false)
+        }
+        if body["cmd"] as? String == "resize" {
+            guard let window = windows.first(where: { $0.web === message.webView }) else { return }
+            return startResize(window, corner: body["corner"] as? String ?? "br")
         }
         guard message.webView === allNotes.web else { return }
         switch body["cmd"] as? String {
@@ -669,6 +719,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             answer("done")
         case "gather":
             gather()
+            answer("done")
+        case "resize":
+            guard let window, let scale = command["scale"] as? Double else { return answer("missing") }
+            let frame = window.panel.frame
+            try? library.resize(ids: window.ids, scale: scale, x: Double(frame.minX), y: Double(frame.maxY))
             answer("done")
         case "open":
             allNotes.open(owner: self, section: command["section"] as? String)

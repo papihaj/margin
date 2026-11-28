@@ -35,6 +35,7 @@ struct Note: Codable, Equatable {
     var x: Double?
     var y: Double?
     var z: Int
+    var scale: Double?
     var group: Group?
     var look: Look?
     var deletedAt: Double?
@@ -62,6 +63,7 @@ struct Note: Codable, Equatable {
         x = try? values.decode(Double.self, forKey: .x)
         y = try? values.decode(Double.self, forKey: .y)
         z = max(-1_000_000_000, min(1_000_000_000, (try? values.decode(Int.self, forKey: .z)) ?? 0))
+        scale = (try? values.decode(Double.self, forKey: .scale)).map(Library.sized)
         group = try? values.decode(Group.self, forKey: .group)
         deletedAt = try? values.decode(Double.self, forKey: .deletedAt)
         mates = try? values.decode([String].self, forKey: .mates)
@@ -168,6 +170,8 @@ final class Library {
     static let limit = 2_000
     static let longestAddress = 8_000
     static let keptAfterDelete: Double = 24 * 60 * 60 * 1_000
+    static let scales = 0.7...2.0
+    static func sized(_ scale: Double) -> Double { min(max(scale, scales.lowerBound), scales.upperBound) }
     private static let renamed = ["yellow": "fold", "pink": "washi", "pass": "boarding", "mint": "pin"]
 
     let file: URL
@@ -401,6 +405,7 @@ final class Library {
                     let still = shelf.notes.filter { $0.group?.id == group.id }
                     if let first = still.first {
                         note.group = first.group
+                        note.scale = first.scale
                         note.x = first.x
                         note.y = first.y
                         if still.contains(where: { $0.z == note.z }) { note.z = still.map(\.z).max()! + 1 }
@@ -464,6 +469,7 @@ final class Library {
                 for note in under + moved {
                     let at = try index(note.id)
                     shelf.notes[at].group = group
+                    shelf.notes[at].scale = target.scale
                     shelf.notes[at].x = x
                     shelf.notes[at].y = y
                 }
@@ -477,6 +483,18 @@ final class Library {
                 }
             }
             dissolve()
+        }
+    }
+
+    func resize(ids: [String], scale: Double, x: Double, y: Double) throws {
+        let chosen = Set(ids)
+        guard scale.isFinite, x.isFinite, y.isFinite else { return }
+        try change {
+            for at in shelf.notes.indices where chosen.contains(shelf.notes[at].id) {
+                shelf.notes[at].scale = Library.sized(scale)
+                shelf.notes[at].x = x
+                shelf.notes[at].y = y
+            }
         }
     }
 

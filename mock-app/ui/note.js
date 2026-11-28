@@ -2,7 +2,8 @@ const stage = document.getElementById("stage");
 let current = null;
 let press = null;
 
-window.show = (notes) => {
+window.show = (notes, compact) => {
+  document.body.classList.toggle("compact", Boolean(compact));
   const top = [...notes].sort((a, b) => b.z - a.z || b.createdAt - a.createdAt)[0];
   if (!top) return;
   if (!current || current.id !== top.id || current.looks !== JSON.stringify(lookOf(top))) {
@@ -22,6 +23,7 @@ window.show = (notes) => {
   [...stage.children].forEach((child) => { if (child !== keep) child.remove(); });
   if (!keep.isConnected) stage.append(keep);
   keep.before(...under);
+  stage.append(...["tl", "tr", "bl", "br"].map((corner) => Object.assign(document.createElement("span"), { className: `corner ${corner}`, title: "Drag to resize" })));
   if (!badge) return;
   const paint = getComputedStyle(keep);
   for (const name of ["--paper", "--ink", "--accent"]) badge.style.setProperty(name, paint.getPropertyValue(name));
@@ -30,6 +32,13 @@ window.show = (notes) => {
 
 stage.addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || !current) return;
+  const corner = event.target.closest(".corner");
+  if (corner) {
+    event.preventDefault();
+    document.activeElement?.blur();
+    native?.postMessage({ cmd: "resize", corner: corner.classList[1] });
+    return;
+  }
   const badge = event.target.closest("#badge");
   if (!badge && (event.target.closest("a, button") || !event.target.closest(".paper"))) return;
   const onWords = current.words.contains(event.target);

@@ -8,3 +8,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #stage .under.first { translate: 6px -6px; rotate: 3.5deg; }
 #stage .under.second { translate: -6px 4px; rotate: -4deg; }
 #badge { position: absolute; z-index: 2; left: 10px; top: 12px; min-width: 19px; height: 19px; padding: 0 5px; border: 1.5px solid var(--accent); border-radius: 5px; background: var(--paper); color: var(--ink); font: 600 10px/16px "Avenir Next", Avenir, sans-serif; cursor: pointer; }
+.corner { position: absolute; width: 14px; height: 14px; background: rgba(0, 0, 0, .004); }
+.corner.tl { left: 14px; top: 16px; cursor: nwse-resize; }
+.corner.tr { left: 208px; top: 14px; height: 8px; cursor: nesw-resize; }
+.corner.bl { left: 14px; top: 208px; cursor: nesw-resize; }
+.corner.br { left: 206px; top: 208px; cursor: nwse-resize; }
+#stage:hover .corner.br { border-right: 2px solid #0000004d; border-bottom: 2px solid #0000004d; border-radius: 0 0 4px 0; }
+body.compact #stage .words { zoom: .82; }

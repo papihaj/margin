@@ -70,6 +70,7 @@ Keep the **Margin Extension** folder where it is, because your browser uses it.
 | Save a highlight | Hold ⌘ while you highlight text |
 | Edit a note | Click its words on your screen and type |
 | Write your own note | Press ⌥ M with nothing highlighted, type, then press Return or click elsewhere |
+| Resize a note | Drag one of its corners |
 | Group notes | Drop one right on top of another |
 | Hide or show your notes | Press ⌃ ⌥ L |
 | See all your notes | Press ⌃ ⌥ N |
