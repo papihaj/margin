@@ -11,8 +11,8 @@ Margin turns the lines worth keeping into sticky notes.
 
 Hold Command while you highlight text on a web page. It becomes a sticky note on your screen, with a link back to the page. Each website gets a note design tinted with a colour from the site, so you recognise where an idea came from.
 
-- Save with the keyboard, the right-click menu or the Save note button
-- Write your own note when nothing is highlighted
+- Save by holding Command, from the right-click menu or with the Save note button
+- Hold Command and double-click a blank spot to write your own note
 - Drag notes anywhere and stack them into groups
 - Search and filter by website in the Margin window
 - Deleted notes go to your Mac's Trash
@@ -62,7 +62,7 @@ This extension needs the companion Mac app (Apple chip, macOS 14 or later).
 2. Open Margin. macOS will block it the first time: open System Settings > Privacy & Security and click Open Anyway.
 3. In Chrome, open http://127.0.0.1:4777/demo
 4. Hold Command while you highlight a sentence. A sticky note appears on the screen.
-5. With nothing highlighted, press Option+M, type a note and press Return.
+5. Hold Command and double-click a blank spot on the page, type a note and press Return.
 6. Click the Margin toolbar button, highlight text and click Save note.
 
 No account or password is needed.

@@ -14,7 +14,8 @@ This covers the Margin browser extension and the Margin app for Mac.
 | Whether you held ⌘ while highlighting | On web pages while the extension is installed. Nothing is read or sent unless you do | To save that highlight |
 | Whether you have highlighted something | Only in tabs where you turned Margin on | To show the Save note button |
 
-A note you started typing but did not save is kept in your browser for 7 days.
+A note you started typing but did not save is kept in your browser. It is removed
+after 7 days, the next time you use Margin.
 
 Margin does not read hidden password boxes.
 
