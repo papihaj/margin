@@ -448,6 +448,17 @@ test("a note whose design was retired gets a current one", async () => {
   assert.ok(!["reindeer", "ribbon", "holly"].includes(note.style));
 });
 
+test("a pile whose design was retired keeps one design for all its notes", async () => {
+  await app.stop();
+  const group = { id: "g", style: "floppy", site: "gone.com" };
+  const note = (id, url, z) => ({ id, text: id, url, z, x: 1, y: 1, group });
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [note("a", "https://one.com/p", 1), note("b", "https://two.com/p", 2)] }));
+  await open();
+  const [first, second] = (await api.all()).notes.map((n) => n.group.style);
+  assert.ok(papers.includes(first), first);
+  assert.equal(second, first);
+});
+
 test("holiday designs are only used when chosen", async () => {
   for (let i = 0; i < 80; i++) await api.add(`site ${i}`, `https://site${i}.example`);
   const used = new Set((await api.all()).notes.map((n) => n.style));

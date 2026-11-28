@@ -91,6 +91,7 @@ function makeRow(note) {
       } catch {
         tossed?.undo();
         remove.disabled = false;
+        row.leaving = null;
         return;
       }
       tossed?.done();

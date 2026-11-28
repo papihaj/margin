@@ -227,7 +227,7 @@ final class Library {
         for index in shelf.notes.indices {
             guard var group = shelf.notes[index].group else { continue }
             if group.site.isEmpty { group.site = siteOf(shelf.notes.first { $0.group?.id == group.id }!.url) }
-            group.style = current(group.style).isEmpty ? style(for: shelf.notes[index].url) : current(group.style)
+            group.style = current(group.style).isEmpty ? shelf.sites[group.site]?.style ?? style(for: shelf.notes.first { $0.group?.id == group.id }!.url) : current(group.style)
             shelf.notes[index].group = group
         }
     }

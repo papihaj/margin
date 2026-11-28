@@ -875,6 +875,9 @@ test("a note comes back whole if it cannot be deleted", async () => {
   assert.equal(await page.locator("#stage .paper:not(.under)").evaluate((n) => getComputedStyle(n).clipPath + getComputedStyle(n).opacity), "none1");
   assert.ok(await page.locator("#stage .delete").isEnabled());
   await page.unroute("**/api/notes/delete");
+  await page.locator("#stage .words").fill("typed after the failed delete");
+  await page.evaluate(() => window.flush());
+  assert.equal((await notes()).find((n) => n.id === made.id).text, "typed after the failed delete");
 });
 
 test("setup and settings read well in a browser and fit a narrow window", async () => {
