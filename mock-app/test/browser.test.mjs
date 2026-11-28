@@ -761,6 +761,46 @@ test("every paper keeps its delete button clickable", async () => {
   assert.deepEqual(blocked, []);
 });
 
+const noteScreen = async (words) => {
+  await page.goto(`${app.address}/note`);
+  const made = (await api.add(words, "https://toss.example/a")).note;
+  await page.evaluate((note) => window.show([note]), made);
+  return made;
+};
+const has = async (id) => (await notes()).some((n) => n.id === id);
+
+test("the cross crumples a desktop note into a bin, then deletes it", async () => {
+  const made = await noteScreen("crumple me");
+  await page.click("#stage .delete");
+  await wait(450);
+  assert.equal(await page.locator(".bin").count(), 1);
+  assert.ok(await has(made.id));
+  await wait(1500);
+  assert.ok(!(await has(made.id)));
+  assert.equal(await page.locator(".bin").count(), 0);
+});
+
+test("with reduced motion the cross deletes at once", async () => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const made = await noteScreen("no animation please");
+  await page.click("#stage .delete");
+  await wait(400);
+  assert.ok(!(await has(made.id)));
+  await page.emulateMedia({ reducedMotion: null });
+});
+
+test("a note comes back whole if it cannot be deleted", async () => {
+  const made = await noteScreen("cannot delete me");
+  await page.route("**/api/notes/delete", (route) => route.abort());
+  await page.click("#stage .delete");
+  await wait(1900);
+  assert.ok(await has(made.id));
+  assert.equal(await page.locator(".bin, .creases").count(), 0);
+  assert.equal(await page.locator("#stage .paper:not(.under)").evaluate((n) => getComputedStyle(n).clipPath + getComputedStyle(n).opacity), "none1");
+  assert.ok(await page.locator("#stage .delete").isEnabled());
+  await page.unroute("**/api/notes/delete");
+});
+
 test("setup and settings read well in a browser and fit a narrow window", async () => {
   await openWindow("/notes?tab=setup");
   assert.equal(await page.locator("#tab-setup:visible").count(), 1);

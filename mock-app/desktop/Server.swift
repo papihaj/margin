@@ -47,6 +47,7 @@ final class Routes {
         "/row.css": ("web/row.css", "text/css"),
         "/note": ("web/note.html", "text/html"),
         "/note.js": ("web/note.js", "text/javascript"),
+        "/toss.js": ("web/toss.js", "text/javascript"),
         "/note.css": ("web/note.css", "text/css"),
         "/types.js": ("extension/types.js", "text/javascript"),
         "/paper.js": ("extension/paper.js", "text/javascript"),

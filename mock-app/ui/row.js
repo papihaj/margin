@@ -84,12 +84,15 @@ function makeRow(note) {
   remove.addEventListener("click", async () => {
     remove.disabled = true;
     await save(row);
+    const tossed = await window.toss?.(sheet).catch(() => null);
     try {
       await api("/api/notes/delete", { id: note.id });
     } catch {
+      tossed?.undo();
       remove.disabled = false;
       return;
     }
+    tossed?.done();
     if (!row.dirty) localStorage.removeItem(draftKey(note.id));
     changed();
     dispatchEvent(new Event("note-deleted"));

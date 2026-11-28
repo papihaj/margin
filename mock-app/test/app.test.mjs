@@ -301,6 +301,34 @@ test("a note that is reloaded shows its words again", async () => {
   await until(async () => (await inNote(first.id, "!window.beforeReload && document.querySelector('#stage .words')?.textContent")) === first.text, "words after reload");
 });
 
+test("a note can be resized, within limits, and keeps its size", async () => {
+  const [first] = (await api.all()).notes;
+  await shows(first.id, first.text);
+  const width = async () => windowOf(await look(), first.id).frame[2];
+  const was = await width();
+  await tell({ cmd: "resize", id: first.id, scale: 1.5 });
+  await until(async () => Math.abs((await width()) - was * 1.5) <= 1, "bigger");
+  await tell({ cmd: "resize", id: first.id, scale: 9 });
+  await until(async () => Math.abs((await width()) - was * 2) <= 1, "largest");
+  assert.equal(await inNote(first.id, "document.querySelectorAll('.corner').length"), 4);
+  await app.stop();
+  await open();
+  await until(async () => Math.abs((await width()) - was * 2) <= 1, "kept after restart");
+  await tell({ cmd: "resize", id: first.id, scale: 1 });
+});
+
+test("compact text applies to the notes on screen", async () => {
+  const [first] = (await api.all()).notes;
+  await shows(first.id, first.text);
+  await settings();
+  const compact = () => inNote(first.id, "document.body.classList.contains('compact')");
+  assert.equal(await compact(), false);
+  await inWindow("(document.getElementById('compact').click(), true)");
+  await until(async () => (await compact()) === true, "compact");
+  await inWindow("(document.getElementById('compact').click(), true)");
+  await until(async () => (await compact()) === false, "regular");
+});
+
 test("many notes share one web process, and all come back if it crashes", async () => {
   for (let i = 0; i < 20; i++) await api.add(`many ${i}`, `https://many${i}.example`);
   const total = (await api.all()).notes.length;
