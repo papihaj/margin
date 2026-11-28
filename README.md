@@ -2,6 +2,8 @@
 
 **Highlight text on any web page, and it becomes a sticky note on your screen.**
 
+**Try it in your browser: [joharapurkar.com/margin](https://joharapurkar.com/margin)**
+
 I made Margin because I always have a lot of browser tabs open. It lets me save
 notes from different tabs while I'm trying to understand a topic or writing a
 research article.
