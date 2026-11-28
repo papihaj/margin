@@ -9,8 +9,8 @@ This covers the Margin browser extension and the Margin app for Mac.
 | Information | When | Why |
 |---|---|---|
 | The text you highlight, or type into a new note | When you save it | To make your note |
-| The address and title of that page | When you press the shortcut or save | So the note can link back to the page |
-| The page's colours, icons and preview picture | When you press the shortcut or save, even if you then cancel | To choose the note's colour |
+| The address and title of that page | When you save a note or start a new one | So the note can link back to the page |
+| The page's colours, icons and preview picture | When you save a note or start a new one, even if you then cancel | To choose the note's colour |
 | Whether you held ⌘ while highlighting | On web pages while the extension is installed. Nothing is read or sent unless you do | To save that highlight |
 | Whether you have highlighted something | Only in tabs where you turned Margin on | To show the Save note button |
 

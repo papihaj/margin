@@ -27,6 +27,16 @@
       ext.runtime.sendMessage(message).catch(() => {});
     } catch {}
   };
+  const pick = (start, end) => {
+    const first = document.caretRangeFromPoint?.(...start);
+    const last = document.caretRangeFromPoint?.(...end);
+    if (first && last) getSelection().setBaseAndExtent(first.startContainer, first.startOffset, last.startContainer, last.startOffset);
+  };
+  const stay = (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  let linked = false;
   let from = null;
   let changed = false;
   let waiting;
@@ -35,12 +45,21 @@
     clearTimeout(waiting);
     changed = false;
     from = event.isTrusted && event.button === 0 && !event.target?.localName?.startsWith("learn-") ? [event.clientX, event.clientY] : null;
+    linked = Boolean(from) && event.metaKey && event.composedPath().some((node) => node.matches?.("a[href]"));
   }, true);
+  addEventListener("dragstart", (event) => { if (linked) event.preventDefault(); }, true);
   addEventListener("mouseup", (event) => {
     const start = from;
+    const onLink = linked;
     from = null;
+    linked = false;
     if (!start || !event.isTrusted || !event.metaKey) return;
     const clicked = Math.hypot(event.clientX - start[0], event.clientY - start[1]) < 5;
+    if (onLink && !clicked) {
+      pick(start, [event.clientX, event.clientY]);
+      addEventListener("click", stay, true);
+      setTimeout(() => removeEventListener("click", stay, true));
+    }
     if (clicked && event.detail < 2) return;
     if (clicked && blank(event)) {
       if (event.detail !== 2 || !alive()) return;

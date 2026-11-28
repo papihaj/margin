@@ -38,7 +38,7 @@ Save text the user highlights on web pages as sticky notes in the Margin app on 
 
 | Permission | Justification |
 |---|---|
-| activeTab | Reads the highlighted text in the current tab when the user presses the shortcut, uses the right-click item or clicks the toolbar button. |
+| activeTab | Reads the highlighted text in the current tab when the user holds Command to save or start a note, uses a shortcut they set or the right-click item, or clicks the toolbar button. |
 | scripting | Adds the script that reads the highlight and shows the Save note button and the blank note on the page. |
 | contextMenus | Adds "Save as sticky note" for highlighted text and "See all notes" on the toolbar button. |
 | storage | Remembers which tabs are turned on, and keeps an unsaved typed note for 7 days. |

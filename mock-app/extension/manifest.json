@@ -11,6 +11,6 @@
   "action": { "default_title": "Margin is off. Click to turn it on for this tab.", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "commands": {
-    "save": { "suggested_key": { "default": "Alt+M" }, "description": "Save the highlight as a sticky note" }
+    "save": { "description": "Save the highlight as a sticky note" }
   }
 }

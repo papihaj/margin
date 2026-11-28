@@ -23,6 +23,7 @@ const errors = [];
 const html = (body, style = "background:#fdf6ec;color:#222", head = "") =>
   `<!doctype html><meta charset="utf-8"><title>A test page</title>${head}<body style="margin:0;padding:40px;min-height:100vh;font:18px sans-serif;${style}">${body}</body>`;
 const pages = {
+  "/links": html('<p style="font-size:22px;margin:0"><a id="a" href="/other" onclick="window.clicked=true">Words inside a link worth keeping.</a></p>'),
   "/blank": html('<p style="width:800px;margin:0 0 30px"><span id="word">Sentinel</span></p><a id="link" href="#x">a link</a> <button id="button">A button</button> <input id="field">'),
   "/warm": html('<header style="background:#e8590c;height:60px"></header><h1 style="color:#e8590c">Heading</h1><p id="p">Warm page words worth keeping.</p><p id="two">A second sentence on the page.</p><a href="#" style="color:#e8590c">link</a>'),
   "/dark": html('<p id="p">Dark page words.</p><button style="background:#7c3aed;color:#fff">Button</button>', "background:#0f172a;color:#e2e8f0"),
@@ -930,6 +931,30 @@ test("holding Command and double-clicking a blank spot opens an empty note, and 
   assert.equal(await writing(), true, "beside a line of text");
   assert.equal((await notes()).length, saved + 1);
   await page.keyboard.press("Escape");
+});
+
+test("holding Command, a highlight that starts on a link is saved and the link stays put", async () => {
+  await go("/links");
+  const box = await page.locator("#a").boundingBox();
+  const y = box.y + box.height / 2;
+  const pages = context.pages().length;
+  await page.keyboard.down("Meta");
+  await page.mouse.move(box.x + 1, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, y, { steps: 5 });
+  await page.mouse.move(box.x + box.width - 1, y, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up("Meta");
+  await wait(1200);
+  assert.ok((await notes()).some((n) => n.url === `${origin}/links` && n.text.includes("inside a link")));
+  assert.equal(page.url(), `${origin}/links`);
+  assert.equal(context.pages().length, pages);
+  assert.equal(await page.evaluate(() => Boolean(window.clicked)), false);
+  await page.evaluate(() => getSelection().removeAllRanges());
+  const opened = context.waitForEvent("page", { timeout: 5000 });
+  await page.locator("#a").click({ modifiers: ["Meta"] });
+  await (await opened).close();
+  assert.equal(await page.evaluate(() => Boolean(window.clicked)), true);
 });
 
 test("says so when Margin is not running, without losing the page", async () => {
