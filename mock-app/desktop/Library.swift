@@ -121,6 +121,7 @@ struct Refused: Error {
 
 struct Papers {
     let order: [String]
+    let everyday: [String]
 
     init(file: URL) throws {
         let text = try String(contentsOf: file, encoding: .utf8)
@@ -128,10 +129,14 @@ struct Papers {
               let families = try JSONSerialization.jsonObject(with: Data(line.dropFirst("  families: ".count).dropLast().utf8)) as? [[Any]] else {
             throw Refused(500, "The note designs could not be read.")
         }
-        let slugs = families.map { family in (family[1] as? [[Any]] ?? []).compactMap { $0.first as? String } }
-        let longest = slugs.map(\.count).max() ?? 0
-        order = (0..<longest).flatMap { at in slugs.compactMap { at < $0.count ? $0[at] : nil } }
-        if order.isEmpty { throw Refused(500, "The note designs could not be read.") }
+        func mixed(_ chosen: [[Any]]) -> [String] {
+            let slugs = chosen.map { family in (family[1] as? [[Any]] ?? []).compactMap { $0.first as? String } }
+            let longest = slugs.map(\.count).max() ?? 0
+            return (0..<longest).flatMap { at in slugs.compactMap { at < $0.count ? $0[at] : nil } }
+        }
+        order = mixed(families)
+        everyday = mixed(families.filter { $0.first as? String != "Holiday" })
+        if everyday.isEmpty { throw Refused(500, "The note designs could not be read.") }
     }
 }
 
@@ -224,7 +229,7 @@ final class Library {
 
     private func pick(avoiding sites: [String: Site]) -> String {
         let used = sites.values.map(\.style)
-        return papers.order.min { a, b in used.filter { $0 == a }.count < used.filter { $0 == b }.count } ?? "fold"
+        return papers.everyday.min { a, b in used.filter { $0 == a }.count < used.filter { $0 == b }.count } ?? "fold"
     }
 
     private func style(for url: String) -> String {

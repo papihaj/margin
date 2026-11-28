@@ -35,6 +35,8 @@ const pages = {
   "/slow": html('<p id="p">Slow icon page.</p>', "", '<link rel="icon" href="/hang">'),
   "/full": html('<p id="p">Words beside a full screen figure.</p><figure id="figure" style="background:#fff"><p id="inside">Words inside the figure.</p></figure><img id="image" width="300" height="200" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs="><button id="go" onclick="document.getElementById(this.dataset.of).requestFullscreen()">Full screen</button>'),
   "/indent": html('<pre id="p">    if a:\n        return a\n    else:\n        return b</pre>'),
+  "/framed": html('<p>Beside a frame.</p><iframe style="position:fixed;left:20px;bottom:20px;width:300px;height:160px" srcdoc="<p>inside</p>"></iframe>'),
+  "/hold": html('<p style="margin:0 0 30px"><span id="p">Hold the command key over these words.</span></p><input id="secret" type="password" value="hunter2hunter2" style="font-size:22px;width:300px"><br><iframe style="margin-top:30px;width:520px;height:90px" srcdoc="<span id=q style=font-size:22px>Words that live inside a frame.</span>"></iframe>'),
   "/closed-secret": html('<div id="host"></div><script>const root=document.getElementById("host").attachShadow({mode:"closed"});root.innerHTML=\'<input type="password" value="hunter2">\';window.pick=()=>{const box=root.querySelector("input");box.focus();box.select()}</script>'),
   "/shadow-secret": html('<div id="host"></div><script>const root=document.getElementById("host").attachShadow({mode:"open"});root.innerHTML=\'<input id="s" type="password" value="hunter2">\';</script>'),
   "/keys": html('<p id="p">Keys page.</p><script>window.keys=[];addEventListener("keydown",(e)=>window.keys.push(e.key))</script>'),
@@ -434,17 +436,72 @@ test("keeps indented code lined up when the first line is picked too", async () 
 });
 
 test("coming back to an open blank note carries on at the end", async () => {
-  await go("/other");
+  await go("/fields");
   await press();
   await wait(200);
   await page.keyboard.type("keep this draft");
-  await page.mouse.click(5, 600);
+  await page.focus("#plain");
   await press();
   await wait(200);
   await page.keyboard.type(" and more");
   await page.keyboard.press("Enter");
   await wait(600);
   assert.ok((await notes()).some((n) => n.text === "keep this draft and more"));
+});
+
+test("clicking elsewhere saves a typed note", async () => {
+  await go("/other");
+  await press();
+  await wait(200);
+  await page.keyboard.type("saved by clicking away");
+  await page.mouse.click(600, 600);
+  await wait(700);
+  assert.ok((await notes()).some((n) => n.text === "saved by clicking away"));
+  await press();
+  await wait(300);
+  await page.keyboard.type("a fresh one");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "a fresh one"));
+});
+
+test("clicking elsewhere closes an empty note without saving", async () => {
+  await go("/other");
+  await press();
+  await wait(600);
+  const showing = () => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.localName === "learn-notes");
+  assert.equal(await showing(), true);
+  const total = (await notes()).length;
+  await page.mouse.click(600, 600);
+  await wait(300);
+  assert.equal(await showing(), false);
+  await page.keyboard.type("not in a note");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.equal((await notes()).length, total);
+});
+
+test("clicking into an embedded frame saves a typed note", async () => {
+  await go("/framed");
+  await press();
+  await wait(200);
+  await page.keyboard.type("saved from beside a frame");
+  const frame = await page.locator("iframe").boundingBox();
+  await page.mouse.click(frame.x + 20, frame.y + 20);
+  await wait(700);
+  assert.ok((await notes()).some((n) => n.text === "saved from beside a frame"));
+});
+
+test("a right-click elsewhere leaves the note open", async () => {
+  await go("/other");
+  await press();
+  await wait(200);
+  const total = (await notes()).length;
+  await page.keyboard.type("still writing");
+  await page.mouse.click(600, 600, { button: "right" });
+  await wait(500);
+  assert.equal((await notes()).length, total);
+  await page.keyboard.press("Escape");
 });
 
 test("never saves the dots of a password hidden inside a sealed component", async () => {
@@ -463,6 +520,75 @@ test("a right-click inside a frame saves the words that were clicked", async () 
   const texts = (await notes()).map((n) => n.text);
   assert.ok(texts.includes("words inside the frame"));
   assert.ok(!texts.includes("Other page."));
+});
+
+const drag = async (box, held) => {
+  const y = box.y + box.height / 2;
+  if (held) await page.keyboard.down("Meta");
+  await page.mouse.move(box.x + 1, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, y, { steps: 8 });
+  await page.mouse.up();
+  if (held) await page.keyboard.up("Meta");
+  await wait(800);
+};
+const saved = async (words) => (await notes()).some((n) => n.text.includes(words));
+
+test("highlighting without Command saves nothing, and a Command click does not either", async () => {
+  await go("/hold");
+  const total = (await notes()).length;
+  const box = await page.locator("#p").boundingBox();
+  await drag(box, false);
+  await page.keyboard.down("Meta");
+  await page.mouse.click(600, 600);
+  await page.keyboard.up("Meta");
+  await wait(500);
+  assert.equal((await notes()).length, total);
+});
+
+const inPage = () => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.localName === "learn-notes");
+
+test("holding Command while highlighting saves straight away, leaving nothing on the page", async () => {
+  await go("/hold");
+  await drag(await page.locator("#p").boundingBox(), true);
+  assert.ok(await saved("command key over these words"));
+  assert.equal(await inPage(), false);
+  const total = (await notes()).length;
+  await page.keyboard.type("not a note");
+  await page.keyboard.press("Enter");
+  await wait(500);
+  assert.equal((await notes()).length, total);
+});
+
+test("a Command highlight leaves an unfinished note on that page alone", async () => {
+  await go("/hold");
+  await press();
+  await wait(200);
+  await page.keyboard.type("half a thought");
+  await page.keyboard.press("Escape");
+  await wait(300);
+  await page.evaluate(() => { document.getElementById("p").textContent = "Saved beside a draft."; });
+  await drag(await page.locator("#p").boundingBox(), true);
+  assert.ok(await saved("Saved beside a draft."));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await press();
+  await wait(300);
+  await page.keyboard.press("Enter");
+  await wait(700);
+  assert.ok((await notes()).some((n) => n.text === "half a thought"));
+});
+
+test("holding Command while highlighting inside an embedded frame saves it", async () => {
+  await go("/hold");
+  await drag(await page.frameLocator("iframe").locator("#q").boundingBox(), true);
+  assert.ok(await saved("live inside a frame"));
+});
+
+test("holding Command over a password saves nothing", async () => {
+  await go("/hold");
+  const total = (await notes()).length;
+  await drag(await page.locator("#secret").boundingBox(), true);
+  assert.equal((await notes()).length, total);
 });
 
 test("the practice page works", async () => {

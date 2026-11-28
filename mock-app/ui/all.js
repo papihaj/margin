@@ -148,7 +148,7 @@ function filter() {
   none.hidden = !offline && shown > 0;
   none.querySelector("strong").textContent = offline ? "Margin isn't running" : rows.size ? "No matching notes" : "No notes yet";
   none.querySelector("p").textContent = offline ? "Open the Margin app."
-    : rows.size ? "Try another word or website." : "Highlight something in your browser and press ⌥S.";
+    : rows.size ? "Try another word or website." : "Highlight something in your browser with ⌘ held down.";
 }
 
 let drawn = "";

@@ -9,7 +9,7 @@ Upload `mock-app/build/margin-extension.zip` (make it with `sh store/package.sh`
 
 Margin turns the lines worth keeping into sticky notes.
 
-Highlight text on a web page and press Option+S. It becomes a sticky note on your screen, with a link back to the page. Each website gets a note design tinted with a colour from the site, so you recognise where an idea came from.
+Hold Command while you highlight text on a web page. It becomes a sticky note on your screen, with a link back to the page. Each website gets a note design tinted with a colour from the site, so you recognise where an idea came from.
 
 - Save with the keyboard, the right-click menu or the Save note button
 - Write your own note when nothing is highlighted
@@ -41,7 +41,7 @@ Save text the user highlights on web pages as sticky notes in the Margin app on 
 | scripting | Adds the script that reads the highlight and shows the Save note button and the blank note on the page. |
 | contextMenus | Adds "Save as sticky note" for highlighted text and "See all notes" on the toolbar button. |
 | storage | Remembers which tabs are turned on, and keeps an unsaved typed note for 7 days. |
-| Host permissions (all websites) | Keeps the Save note button working as the user moves between pages in a tab they turned on, and downloads the page's icons and preview picture to choose the note's colour. |
+| Host permissions (all websites) | Saves a highlight made while Command is held, keeps the Save note button working as the user moves between pages in a tab they turned on, and downloads the page's icons and preview picture to choose the note's colour. |
 | Host permission (127.0.0.1) | Sends notes to the Margin app running on the user's own computer. |
 
 **Remote code:** No, I am not using remote code.
@@ -60,8 +60,8 @@ This extension needs the companion Mac app (Apple chip, macOS 14 or later).
 1. Download Margin.dmg from https://github.com/papihaj/margin/releases/latest and drag Margin to Applications.
 2. Open Margin. macOS will block it the first time: open System Settings > Privacy & Security and click Open Anyway.
 3. In Chrome, open http://127.0.0.1:4777/demo
-4. Highlight a sentence and press Option+S. A sticky note appears on the screen.
-5. With nothing highlighted, press Option+S, type a note and press Return.
+4. Hold Command while you highlight a sentence. A sticky note appears on the screen.
+5. With nothing highlighted, press Option+M, type a note and press Return.
 6. Click the Margin toolbar button, highlight text and click Save note.
 
 No account or password is needed.

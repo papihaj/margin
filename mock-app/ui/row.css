@@ -3,6 +3,5 @@
 .delete:hover { background: #b3261e; color: #fff; }
 .paper .link[data-problem]::before { content: attr(data-problem) " · "; color: #d6332b; }
 .paper .words:focus-visible { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
-.paper.style-folder .delete { top: 30px; }
 .paper.style-luggage .delete { top: 52px; right: 6px; }
-.paper.style-floppy .delete { top: 34px; }
+.paper.style-paperclip .delete { top: 32px; }

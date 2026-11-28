@@ -155,9 +155,10 @@ test("notes from one site share a paper and colour, and another site gets anothe
 });
 
 test("uses every paper before repeating one", async () => {
-  for (let i = 0; i < papers.length; i++) await api.add("x", `https://site${i}.com`);
+  const everyday = papers.filter((paper) => !["reindeer", "ribbon", "holly"].includes(paper));
+  for (let i = 0; i < everyday.length; i++) await api.add("x", `https://site${i}.com`);
   const { notes } = await api.all();
-  assert.equal(new Set(notes.map((n) => n.style)).size, papers.length);
+  assert.equal(new Set(notes.map((n) => n.style)).size, everyday.length);
 });
 
 test("a person can change a site's paper and colour, and go back", async () => {
@@ -433,6 +434,24 @@ test("keeps a deleted note that has no deletion time for a full day", async () =
   writeFileSync(file(), JSON.stringify({ version: 1, notes: [], deleted: [{ id: "a", text: "a", url: "https://one.com" }] }));
   await open();
   assert.equal((await api.all()).deleted.length, 1);
+});
+
+test("a note whose design was retired gets a current one", async () => {
+  await app.stop();
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [{ id: "a", text: "a", url: "https://one.com", style: "floppy" }], sites: { "one.com": { style: "floppy" } } }));
+  await open();
+  const [note] = (await api.all()).notes;
+  assert.ok(papers.includes(note.style), note.style);
+  assert.ok(!["reindeer", "ribbon", "holly"].includes(note.style));
+});
+
+test("holiday designs are only used when chosen", async () => {
+  for (let i = 0; i < 80; i++) await api.add(`site ${i}`, `https://site${i}.example`);
+  const used = new Set((await api.all()).notes.map((n) => n.style));
+  assert.ok(!["reindeer", "ribbon", "holly"].some((style) => used.has(style)));
+  const [first] = (await api.all()).notes;
+  assert.equal((await api.request("/api/sites/customize", { site: first.site, style: "reindeer" })).status, 200);
+  assert.equal((await api.all()).notes.find((n) => n.id === first.id).style, "reindeer");
 });
 
 test("restores a note into its group without pulling the group apart", async () => {
