@@ -40,6 +40,9 @@ bar at the top of your screen.
 Margin needs an extension, a small add-on for your browser. It comes with the
 app, and you add it once.
 
+I'm working on getting the extension approved for the Chrome Web Store. In the
+meantime, add it with the steps below.
+
 ![The setup steps inside Margin](assets/setup.png)
 
 1. In your browser, click the address bar at the top, type
