@@ -69,7 +69,7 @@ Keep the **Margin Extension** folder where it is, because your browser uses it.
 |---|---|
 | Save a highlight | Hold ⌘ while you highlight text |
 | Edit a note | Click its words on your screen and type |
-| Write your own note | Press ⌥ M with nothing highlighted, type, then press Return or click elsewhere |
+| Write your own note | Hold ⌘ and double-click a blank spot, or press ⌥ M with nothing highlighted. Type, then press Return or click elsewhere |
 | Resize a note | Drag one of its corners |
 | Delete a note | Click ✕. It goes to your Mac's Trash |
 | Group notes | Drop one right on top of another |

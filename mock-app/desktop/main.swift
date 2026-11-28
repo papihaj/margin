@@ -173,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             return fail("Margin can't open your notes.", (error as? Refused)?.message ?? error.localizedDescription)
         }
         Placement.scale = AppDelegate.sizes[size]!
+        routes.noteLook = { [unowned self] in (Double(AppDelegate.sizes[size]!), compact) }
         server = Server(routes: routes)
         server.start(port: wantedPort) { ready in
             guard ready else { return self.fail("Margin can't start.", "If Margin is already open, use the note icon in your menu bar. If not, another app is using port \(wantedPort), which Margin needs.") }

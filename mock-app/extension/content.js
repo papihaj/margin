@@ -148,6 +148,11 @@ if (!window.__learn?.alive()) {
       .note .shut{position:absolute;top:3px;right:3px;width:20px;height:20px;padding:0;border:0;border-radius:10px;background:transparent;color:#4b4536;font:11px/20px ${FONT};cursor:pointer}
       .note .style-paperclip~.shut{top:6px;right:28px}
       .note div.words[contenteditable]{cursor:text}
+      .note.compact .paper .words{font-size:11px;line-height:1.28}
+      .note.compact .paper.style-lined .words{line-height:17px;background:repeating-linear-gradient(transparent 0 16px,color-mix(in srgb,var(--second) 50%,transparent) 16px 17px) local}
+      .note.compact .paper.style-legal .words{line-height:17px;background:repeating-linear-gradient(transparent 0 16px,color-mix(in srgb,var(--second) 40%,transparent) 16px 17px) local}
+      .note.compact .paper.style-index .words{line-height:17px;background:repeating-linear-gradient(transparent 0 16px,color-mix(in srgb,var(--second) 45%,transparent) 16px 17px) local}
+      .note.compact .paper.style-looseleaf .words{line-height:17px;background:repeating-linear-gradient(transparent 0 16px,color-mix(in srgb,var(--accent) 40%,transparent) 16px 17px) local}
       @keyframes rise{from{transform:translateY(24px) rotate(3deg);opacity:0}}
       @keyframes in{from{transform:translateX(30px);opacity:0}}
       @media (prefers-reduced-motion:reduce){.toast,.note{animation:none}}`;
@@ -248,7 +253,7 @@ if (!window.__learn?.alive()) {
     else write();
   }
 
-  function writer({ url, title, kept, style = "fold", look }) {
+  function writer({ url, title, kept, style = "fold", look, at, size = 1, compact }) {
     if (open?.own && open.card.isConnected) {
       open.own.focus({ preventScroll: true });
       return caretToEnd(open.own);
@@ -259,8 +264,12 @@ if (!window.__learn?.alive()) {
     words.setAttribute("aria-label", "Note");
     words.dataset.hint = "Write your note, then press Enter";
     link.removeAttribute("href");
-    const card = placeNote(sheet, pointer ? { left: pointer.x + 12, top: pointer.y + 12 } : { left: innerWidth / 2 - 99, top: innerHeight / 2 - 99 });
+    sheet.style.zoom = size;
+    const spot = at ?? pointer;
+    const card = placeNote(sheet, spot ? { left: spot.x + 12, top: spot.y + 12 } : { left: innerWidth / 2 - 99, top: innerHeight / 2 - 99 });
     open.own = words;
+    card.classList.toggle("compact", Boolean(compact));
+    card.querySelector(".shut").style.zoom = size;
     let adding = false;
     const tell = (textContent) => Object.assign(link, { textContent, className: "link warn" });
     const add = async (left) => {

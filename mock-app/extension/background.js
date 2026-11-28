@@ -169,10 +169,11 @@ async function inFrames(tabId) {
   return frames.map((frame) => frame.result).find((text) => text?.trim());
 }
 
-async function save(tab, picked, framed) {
+async function save(tab, picked, framed, empty) {
   const wanted = stillWanted(tab.id);
   let found = await inPage(tab, { type: "selection" });
-  if (!picked?.trim() && found && !found.highlight && !found.reason) picked = await inFrames(tab.id);
+  if (empty && found) found = { ...found, highlight: "", reason: "" };
+  if (!empty && !picked?.trim() && found && !found.highlight && !found.reason) picked = await inFrames(tab.id);
   const open = framed || !found || (!found.highlight && (!found.reason || found.pickable));
   if (picked?.trim() && open && /^https?:/i.test(tab.url ?? "")) {
     found = { url: tab.url, title: tab.title ?? "", look: found?.look, ...firstPart(dedent(picked)) };
@@ -184,7 +185,9 @@ async function save(tab, picked, framed) {
   const look = site.look ?? (await mixLook(found.look, found.url));
   if (!found.highlight) {
     if (!wanted()) return;
-    return inPage(tab, { type: "own", style: site.style, look, url: found.url, title: found.title, kept });
+    const zoom = await ext.tabs.getZoom(tab.id).catch(() => 1);
+    const size = (site.size ?? 1) / (zoom || 1);
+    return inPage(tab, { type: "own", style: site.style, look, url: found.url, title: found.title, kept, at: empty?.at, size, compact: site.compact });
   }
   const result = await api("/api/notes/add", { url: found.url, title: found.title, text: found.highlight, look }, SOON);
   if (!wanted()) return;
@@ -348,6 +351,7 @@ const ROUTES = {
     return result;
   },
   save: (_, sender) => handleCommand("save", sender.tab).then(() => ({})),
+  blank: ({ at }, sender) => save(sender.tab, undefined, false, { at }).then(() => ({})),
   held: ({ text }, sender) => handleCommand("save", sender.tab, text, sender.frameId > 0).then(() => ({})),
   idle: async (_, sender) => ({ on: await isOn(sender.tab?.id) }),
   restored: async (_, sender) => {

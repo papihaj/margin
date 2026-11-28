@@ -23,6 +23,7 @@ const errors = [];
 const html = (body, style = "background:#fdf6ec;color:#222", head = "") =>
   `<!doctype html><meta charset="utf-8"><title>A test page</title>${head}<body style="margin:0;padding:40px;min-height:100vh;font:18px sans-serif;${style}">${body}</body>`;
 const pages = {
+  "/blank": html('<p style="width:800px;margin:0 0 30px"><span id="word">Sentinel</span></p><a id="link" href="#x">a link</a> <button id="button">A button</button> <input id="field">'),
   "/warm": html('<header style="background:#e8590c;height:60px"></header><h1 style="color:#e8590c">Heading</h1><p id="p">Warm page words worth keeping.</p><p id="two">A second sentence on the page.</p><a href="#" style="color:#e8590c">link</a>'),
   "/dark": html('<p id="p">Dark page words.</p><button style="background:#7c3aed;color:#fff">Button</button>', "background:#0f172a;color:#e2e8f0"),
   "/long": html(`<p id="p">${"word ".repeat(900)}</p>`),
@@ -887,6 +888,48 @@ test("setup and settings read well in a browser and fit a narrow window", async 
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(name));
   }
   await page.setViewportSize({ width: 1000, height: 720 });
+});
+
+test("holding Command and double-clicking a blank spot opens an empty note, and nowhere else", async () => {
+  const writing = () => page.evaluate(() => Boolean(document.querySelector("learn-notes")));
+  const twice = async (x, y) => {
+    await page.keyboard.down("Meta");
+    await page.mouse.click(x, y);
+    await page.mouse.click(x, y, { clickCount: 2 });
+    await page.keyboard.up("Meta");
+    await wait(900);
+  };
+  await go("/blank");
+  const before = (await notes()).length;
+  for (const id of ["link", "button", "field"]) {
+    const box = await page.locator(`#${id}`).boundingBox();
+    await twice(box.x + box.width / 2, box.y + box.height / 2);
+    await go("/blank");
+    assert.equal(await writing(), false, id);
+  }
+  assert.equal((await notes()).length, before);
+  const word = await page.locator("#word").boundingBox();
+  await twice(word.x + word.width / 2, word.y + word.height / 2);
+  assert.ok((await notes()).some((n) => n.text.trim() === "Sentinel" && n.url === `${origin}/blank`));
+  await go("/blank");
+  const saved = (await notes()).length;
+  await page.mouse.click(700, 400);
+  await wait(300);
+  assert.equal(await writing(), false);
+  await twice(700, 400);
+  assert.equal(await writing(), true);
+  assert.equal((await notes()).length, saved);
+  const shape = await (await fetch(`${app.address}/api/style?url=${encodeURIComponent(origin)}`, { headers: { "x-learn": "1" } })).json();
+  assert.deepEqual([shape.size, shape.compact], [1, false]);
+  await page.keyboard.type("from a double click");
+  await page.keyboard.press("Enter");
+  await wait(700);
+  assert.ok((await notes()).some((n) => n.text === "from a double click" && n.url === `${origin}/blank`));
+  await go("/blank");
+  await twice(word.x + 600, word.y + word.height / 2);
+  assert.equal(await writing(), true, "beside a line of text");
+  assert.equal((await notes()).length, saved + 1);
+  await page.keyboard.press("Escape");
 });
 
 test("says so when Margin is not running, without losing the page", async () => {
