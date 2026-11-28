@@ -12,7 +12,7 @@ cpSync(source, out, { recursive: true, filter: (path) => !/(build-firefox\.mjs|m
 const manifest = JSON.parse(readFileSync(join(source, "manifest.json"), "utf8"));
 delete manifest.minimum_chrome_version;
 // Chromium accepts this folder and then runs none of it, so the name says which browsers it is for.
-manifest.name = "Learn (Zen and Firefox only)";
+manifest.name = "Margin (Zen and Firefox only)";
 manifest.background = { scripts: ["background.js"] };
 // Without this, Firefox upgrades requests to this computer to https and they fail.
 manifest.content_security_policy = { extension_pages: "script-src 'self'" };

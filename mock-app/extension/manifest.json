@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Learn (mock)",
+  "name": "Margin",
   "version": "0.1.0",
-  "description": "Highlight text, save it, and get a card in your Learn stack.",
+  "description": "Highlight text and keep it as a sticky note with its link.",
   "minimum_chrome_version": "121",
   "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*", "http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js" },
-  "action": { "default_title": "Learn is off. Click to turn it on for this tab.", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "action": { "default_title": "Margin is off. Click to turn it on for this tab.", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "commands": {
-    "save": { "suggested_key": { "default": "Alt+S" }, "description": "Save the highlight as a card" }
+    "save": { "suggested_key": { "default": "Alt+S" }, "description": "Save the highlight as a sticky note" }
   }
 }

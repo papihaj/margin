@@ -1,16 +1,17 @@
-// The card stack as a small panel that starts at the bottom right of the screen.
-// It shows the page served by the card service.
 import AppKit
 import Carbon.HIToolbox
 import WebKit
 
 let port = ProcessInfo.processInfo.environment["LEARN_PORT"] ?? "4777"
-let stackURL = URL(string: "http://127.0.0.1:\(port)/stack")!
-// When set, `kill -USR1` writes a picture of the panel and facts about the window here.
-let debugDirectory = ProcessInfo.processInfo.environment["LEARN_DEBUG_DIR"]
+let service = "http://127.0.0.1:\(port)"
 
-final class StackPanel: NSPanel {
-    var wantsKeys = false
+typealias Note = [String: Any]
+
+func noteID(_ note: Note) -> String { note["id"] as? String ?? "" }
+func pileKey(_ note: Note) -> String { (note["group"] as? Note)?["id"] as? String ?? noteID(note) }
+func number(_ note: Note, _ name: String) -> Double? { (note[name] as? NSNumber)?.doubleValue }
+
+final class NotePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -19,191 +20,322 @@ final class FirstClickWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate {
-    var panel: StackPanel!
-    var web: FirstClickWebView!
-    var status: NSStatusItem!
-    // The page draws a 340 point wide card in a 390 by 330 area, shown a little smaller.
-    let scale: CGFloat = 0.8
-    var size: NSSize { NSSize(width: 390 * scale, height: 330 * scale) }
-    var hotKey: EventHotKeyRef?
-    var hotKeyStatus: OSStatus = -1
-    var signalSources: [DispatchSourceSignal] = []
-    var shown = true
-    var shownSince = Date.distantPast
-    var dockTimer: Timer?
-    let placement = Placement()
-    let cards = CardsWindow(url: URL(string: "http://127.0.0.1:\(port)/cards")!)
-    var hiddenByUser = false
-    // Put away because there was nothing to review. The next new card brings it back.
-    var awaitingNews = false
-    // While dragging, where the pointer sits inside the panel.
-    var dragOffset: NSPoint?
-    var dragTimer: Timer?
+final class NoteWindow {
+    let panel: NotePanel
+    let web: FirstClickWebView
+    var key: String
+    private(set) var notes: [Note] = []
+    var ready = false { didSet { push() } }
+    private var sent = ""
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    var ids: [String] { notes.map(noteID) }
+    var topID: String {
+        notes.max { (number($0, "z") ?? 0, number($0, "createdAt") ?? 0) < (number($1, "z") ?? 0, number($1, "createdAt") ?? 0) }.map(noteID) ?? ""
+    }
+
+    init(key: String, frame: NSRect, owner: AppDelegate) {
+        self.key = key
         let configuration = WKWebViewConfiguration()
-        configuration.userContentController.add(self, name: "learn")
-        // Keep checking for cards while the stack is out of sight.
+        configuration.userContentController.add(owner, name: "learn")
         if #available(macOS 14.0, *) { configuration.preferences.inactiveSchedulingPolicy = .none }
-        web = FirstClickWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
-        web.navigationDelegate = self
+        web = FirstClickWebView(frame: NSRect(origin: .zero, size: Placement.size), configuration: configuration)
+        web.navigationDelegate = owner
         web.setValue(false, forKey: "drawsBackground")
-        web.pageZoom = scale
-        web.autoresizingMask = [.width, .height]
-
-        panel = StackPanel(contentRect: placement.frame(for: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        // Above the Dock, so the buttons along the bottom of a card are never covered.
-        panel.level = .statusBar
+        panel = NotePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = .floating
+        panel.appearance = NSAppearance(named: .aqua)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = false
+        panel.isReleasedWhenClosed = false
         panel.contentView = web
-        panel.orderFrontRegardless()
         load()
-
-        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.title = "▤ Learn"
-        status.button?.toolTip = "Learn"
-        buildMenu()
-
-        installKeyMenus()
-        registerHotKey()
-        NotificationCenter.default.addObserver(self, selector: #selector(reposition), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        // The room above the Dock differs between a full screen space and the others.
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reposition), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
-        cards.messages = self
-        watchForDebugSignal()
-        dockTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.updateVisibility() }
-        print("Learn stack ready. Hot key ⌃⌥L \(hotKeyStatus == noErr ? "registered" : "unavailable (\(hotKeyStatus))").")
-        fflush(stdout)
-        // An earlier version could switch off the Mac's own bottom right corner. It is given back once.
-        let corner = CornerReturn()
-        if !corner.giveBackToMac() { corner.explainFailure() }
     }
 
-    func buildMenu() {
+    func load() { web.load(URLRequest(url: URL(string: "\(service)/note")!, cachePolicy: .reloadIgnoringLocalCacheData)) }
+
+    func show(_ next: [Note]) {
+        notes = next
+        push()
+    }
+
+    private func push() {
+        guard ready, let data = try? JSONSerialization.data(withJSONObject: notes, options: [.sortedKeys]) else { return }
+        let json = String(decoding: data, as: UTF8.self)
+        if json == sent { return }
+        sent = json
+        web.evaluateJavaScript("window.show(\(json))", completionHandler: nil)
+    }
+
+    func close() {
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "learn")
+        panel.orderOut(nil)
+        panel.close()
+    }
+}
+
+func stickyNoteIcon() -> NSImage {
+    let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+        NSColor.black.setStroke()
+        let note = NSBezierPath()
+        note.move(to: NSPoint(x: 2.5, y: 4.5))
+        note.appendArc(from: NSPoint(x: 2.5, y: 2.5), to: NSPoint(x: 15.5, y: 2.5), radius: 2)
+        note.appendArc(from: NSPoint(x: 15.5, y: 2.5), to: NSPoint(x: 15.5, y: 15.5), radius: 2)
+        note.line(to: NSPoint(x: 15.5, y: 10.5))
+        note.line(to: NSPoint(x: 10.5, y: 15.5))
+        note.appendArc(from: NSPoint(x: 2.5, y: 15.5), to: NSPoint(x: 2.5, y: 2.5), radius: 2)
+        note.close()
+        note.move(to: NSPoint(x: 15.5, y: 10.5))
+        note.line(to: NSPoint(x: 10.5, y: 10.5))
+        note.line(to: NSPoint(x: 10.5, y: 15.5))
+        note.lineWidth = 1.4
+        note.lineJoinStyle = .round
+        note.lineCapStyle = .round
+        note.stroke()
+        return true
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = "Margin"
+    return image
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+    var windows: [NoteWindow] = []
+    var status: NSStatusItem!
+    var hotKey: EventHotKeyRef?
+    var hotKeyStatus: OSStatus = -1
+    var hidden = false
+    var sending = 0
+    var generation = 0
+    var polling: Timer?
+    var dragged: NoteWindow?
+    var dragOffset = NSPoint.zero
+    var dragTimer: Timer?
+    let allNotes = AllNotesWindow()
+    var allKey: EventHotKeyRef?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.button?.image = stickyNoteIcon()
+        status.button?.toolTip = "Margin"
         let menu = NSMenu()
         menu.delegate = self
         fill(menu)
         status.menu = menu
+
+        installKeyMenus()
+        registerHotKey()
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        polling = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.refresh() }
+        refresh()
+        print("Margin ready. Hot key ⌃⌥L \(hotKeyStatus == noErr ? "registered" : "unavailable (\(hotKeyStatus))").")
+        fflush(stdout)
+        let corner = CornerReturn()
+        if !corner.giveBackToMac() { corner.explainFailure() }
+    }
+
+    func request(_ path: String, body: Note? = nil, then: @escaping (Data?) -> Void) {
+        var request = URLRequest(url: URL(string: service + path)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        request.setValue("1", forHTTPHeaderField: "x-learn")
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        }
+        URLSession.shared.dataTask(with: request) { data, _, _ in DispatchQueue.main.async { then(data) } }.resume()
+    }
+
+    func send(_ path: String, _ body: Note) {
+        sending += 1
+        generation += 1
+        request(path, body: body) { _ in
+            self.sending -= 1
+            self.generation += 1
+            self.refresh()
+        }
+    }
+
+    @objc func refresh() {
+        guard dragged == nil, sending == 0 else { return }
+        let asked = generation
+        request("/api/notes") { data in
+            guard asked == self.generation, self.dragged == nil, let data,
+                  let result = (try? JSONSerialization.jsonObject(with: data)) as? Note,
+                  let notes = result["notes"] as? [Note] else { return }
+            self.apply(notes)
+        }
+    }
+
+    func apply(_ notes: [Note]) {
+        var order: [String] = []
+        var piles: [String: [Note]] = [:]
+        for note in notes {
+            let key = pileKey(note)
+            if piles[key] == nil { order.append(key) }
+            piles[key, default: []].append(note)
+        }
+        func saved(_ key: String) -> NSRect? {
+            guard let first = piles[key]?.first, let x = number(first, "x"), let y = number(first, "y") else { return nil }
+            let frame = Placement.frame(x: x, y: y)
+            return Placement.fit(frame, on: Placement.screen(holding: NSPoint(x: frame.midX, y: frame.midY)))
+        }
+
+        var spare = windows
+        var matched: [String: NoteWindow] = [:]
+        for key in order {
+            if let at = spare.firstIndex(where: { $0.key == key }) { matched[key] = spare.remove(at: at) }
+        }
+        for key in order where matched[key] == nil {
+            let ids = Set((piles[key] ?? []).map(noteID))
+            let near = spare.indices.filter { !ids.isDisjoint(with: spare[$0].ids) }
+            if let at = near.first(where: { spare[$0].panel.frame == saved(key) }) ?? near.first { matched[key] = spare.remove(at: at) }
+        }
+        spare.forEach { $0.close() }
+
+        var next: [NoteWindow] = []
+        var summoned = 0
+        for key in order {
+            let pile = piles[key] ?? []
+            var frame = saved(key)
+            let fresh = frame == nil
+            if fresh {
+                let spot = Placement.near(NSEvent.mouseLocation, step: summoned)
+                summoned += 1
+                frame = spot
+                send("/api/notes/place", ["ids": pile.map(noteID), "x": Double(spot.minX), "y": Double(spot.maxY)])
+            }
+            let window = matched[key] ?? NoteWindow(key: key, frame: frame!, owner: self)
+            window.key = key
+            if window.panel.frame != frame! { window.panel.setFrame(frame!, display: true) }
+            window.show(pile)
+            if fresh || (!hidden && !window.panel.isVisible) { window.panel.orderFrontRegardless() }
+            next.append(window)
+        }
+        windows = next
+    }
+
+    func startDrag(_ window: NoteWindow, id: String, whole: Bool) {
+        guard dragged == nil, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+        generation += 1
+        if !whole && window.notes.count > 1, var top = window.notes.first(where: { noteID($0) == id }) {
+            let rest = NoteWindow(key: window.key, frame: window.panel.frame, owner: self)
+            rest.show(window.notes.filter { noteID($0) != id })
+            windows.append(rest)
+            rest.panel.orderFrontRegardless()
+            top["group"] = NSNull()
+            window.key = id
+            window.show([top])
+        }
+        dragged = window
+        window.panel.orderFrontRegardless()
+        let at = NSEvent.mouseLocation
+        dragOffset = NSPoint(x: at.x - window.panel.frame.minX, y: at.y - window.panel.frame.minY)
+        dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.followDrag() }
+    }
+
+    func followDrag() {
+        guard let window = dragged else { return }
+        let at = NSEvent.mouseLocation
+        if NSEvent.pressedMouseButtons & 1 == 1 {
+            window.panel.setFrameOrigin(NSPoint(x: at.x - dragOffset.x, y: at.y - dragOffset.y))
+            return
+        }
+        dragTimer?.invalidate()
+        let frame = Placement.fit(window.panel.frame, on: Placement.screen(holding: at))
+        window.panel.setFrame(frame, display: true)
+        let paper = Placement.paper(in: frame)
+        func gap(_ other: NoteWindow) -> CGFloat {
+            let under = Placement.paper(in: other.panel.frame)
+            return max(abs(under.minX - paper.minX), abs(under.minY - paper.minY))
+        }
+        let target = windows.filter { $0 !== window }.min { gap($0) < gap($1) }
+        var body: Note = ["ids": window.ids, "x": Double(frame.minX), "y": Double(frame.maxY)]
+        if let target, gap(target) <= Placement.stacking {
+            body = ["ids": window.ids, "onto": target.topID, "x": Double(target.panel.frame.minX), "y": Double(target.panel.frame.maxY)]
+        }
+        dragged = nil
+        send("/api/notes/place", body)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
 
-    // The menu stays short. Everything else is in the Learn window.
     func fill(_ menu: NSMenu) {
         menu.removeAllItems()
-        menu.autoenablesItems = false
-        func add(_ title: String, _ action: Selector, key: String = "") {
+        func add(_ title: String, _ action: Selector, key: String = "", with modifiers: NSEvent.ModifierFlags = [.command]) {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
             item.target = self
         }
-        add("Open Learn…", #selector(openCards))
-        add(shown ? "Collapse cards" : "Show cards", shown ? #selector(hideStack) : #selector(showStack))
+        add("Open Margin", #selector(openAll), key: "n", with: [.control, .option])
+        add(hidden ? "Show notes" : "Hide notes", #selector(toggle), key: "l", with: [.control, .option])
+        add("Gather notes on this screen", #selector(gather))
         menu.addItem(.separator())
-        add("Quit Learn", #selector(quit), key: "q")
+        add("Quit Margin", #selector(quit), key: "q")
     }
 
-    @objc func openCards() { cards.open() }
-    // Opening the app again while it runs brings the window up.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        cards.open()
+        openAll()
         return false
     }
 
     @objc func quit() { NSApp.terminate(nil) }
 
-    @objc func hideStack() {
-        hiddenByUser = true
-        awaitingNews = false
-        if panel.isKeyWindow { panel.orderOut(nil); panel.orderFrontRegardless() }
-        updateVisibility()
+    @objc func toggle() { setHidden(!hidden) }
+
+    @objc func gather() {
+        setHidden(false)
+        let screen = Placement.screen(holding: NSEvent.mouseLocation)
+        var taken: [NSRect] = []
+        for window in windows {
+            let spot = Placement.free(avoiding: taken, on: screen)
+            taken.append(spot)
+            send("/api/notes/place", ["ids": window.ids, "x": Double(spot.minX), "y": Double(spot.maxY)])
+        }
     }
 
-    @objc func showStack() {
-        hiddenByUser = false
-        updateVisibility()
+    @objc func openAll() { allNotes.open(owner: self) }
+
+    func setHidden(_ hide: Bool) {
+        hidden = hide
+        allNotes.update(hidden: hide)
+        for window in windows {
+            if hide { window.panel.orderOut(nil) } else { window.panel.orderFrontRegardless() }
+        }
     }
 
-    // Reads the real pointer, or a pretend one from a file during tests.
-    func pretendPointer() -> [Double]? {
-        guard let path = ProcessInfo.processInfo.environment["LEARN_FAKE_POINTER"] else { return nil }
-        return ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").split(separator: " ").compactMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-    }
-    func pointer() -> NSPoint {
-        guard let numbers = pretendPointer() else { return NSEvent.mouseLocation }
-        return numbers.count >= 2 ? NSPoint(x: numbers[0], y: numbers[1]) : NSPoint(x: -1000, y: -1000)
-    }
-    func buttonDown() -> Bool {
-        guard let numbers = pretendPointer() else { return NSEvent.pressedMouseButtons & 1 == 1 }
-        return numbers.count > 2 && numbers[2] == 1
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        windows.first { $0.web === webView }?.ready = true
     }
 
-    func startDrag() {
-        guard dragOffset == nil, buttonDown() else { return }
-        let at = pointer()
-        dragOffset = NSPoint(x: at.x - panel.frame.minX, y: at.y - panel.frame.minY)
-        dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.followDrag() }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.windows.first { $0.web === webView }?.load() }
     }
 
-    func followDrag() {
-        guard let offset = dragOffset else { return }
-        let at = pointer()
-        if buttonDown() {
-            panel.setFrameOrigin(NSPoint(x: at.x - offset.x, y: at.y - offset.y))
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated, let link = action.request.url, link.scheme == "http" || link.scheme == "https" {
+            NSWorkspace.shared.open(link)
+            decisionHandler(.cancel)
             return
         }
-        dragTimer?.invalidate()
-        dragOffset = nil
-        placement.drop(panel.frame, pointer: at)
-        reposition()
+        decisionHandler(action.request.url?.host == "127.0.0.1" || action.request.url?.scheme == "about" ? .allow : .cancel)
     }
 
-    func updateVisibility() {
-        if dragOffset != nil { return }
-        setShown(!hiddenByUser)
-        // Follow the Dock if it appears or hides.
-        let place = placement.frame(for: size)
-        if shown && Date().timeIntervalSince(shownSince) > 0.4 && panel.frame != place { panel.setFrame(place, display: true) }
-    }
-
-    // The panel is faded out instead of closed, so it keeps listening for new cards.
-    func setShown(_ show: Bool) {
-        if show == shown { return }
-        shown = show
-        shownSince = Date()
-        panel.ignoresMouseEvents = !show
-        let place = placement.frame(for: size)
-        // From the home corner it slides. Anywhere else it simply fades.
-        let away = placement.spot == nil ? place.offsetBy(dx: 36, dy: -36) : place
-        if show {
-            panel.setFrame(away, display: true)
-            panel.orderFrontRegardless()
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
-            panel.animator().alphaValue = show ? 1 : 0
-            panel.animator().setFrame(show ? place : away, display: true)
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? Note else { return }
+        switch body["cmd"] as? String {
+        case "drag":
+            guard let window = windows.first(where: { $0.web === message.webView }) else { return }
+            startDrag(window, id: body["id"] as? String ?? "", whole: body["whole"] as? Bool ?? false)
+        case "changed": refresh()
+        case "state": allNotes.update(hidden: hidden)
+        case "visibility": setHidden(body["hidden"] as? Bool ?? false)
+        case "gather": gather()
+        case "quit": quit()
+        default: break
         }
     }
 
-    func load() { web.load(URLRequest(url: stackURL, cachePolicy: .reloadIgnoringLocalCacheData)) }
-
-    // The service may still be starting, so try again.
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.load() }
-    }
-
-    // The panel only ever shows the local card page.
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(action.request.url?.host == "127.0.0.1" ? .allow : .cancel)
-    }
-
-    // Keyboard shortcuts such as copy, paste, close and quit need menus, even unseen ones.
     func installKeyMenus() {
         let main = NSMenu()
         func submenu(_ title: String, _ entries: [(String, Selector, String)]) {
@@ -213,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             item.submenu = menu
             main.addItem(item)
         }
-        submenu("Learn", [("Quit Learn", #selector(NSApplication.terminate(_:)), "q")])
+        submenu("Margin", [("Quit Margin", #selector(NSApplication.terminate(_:)), "q")])
         submenu("Edit", [
             ("Undo", Selector(("undo:")), "z"),
             ("Cut", #selector(NSText.cut(_:)), "x"),
@@ -221,177 +353,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             ("Paste", #selector(NSText.paste(_:)), "v"),
             ("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
-        submenu("Window", [("Close", #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = main
-    }
-
-    // Give the card list a moment to save before leaving.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard cards.isOpen else { return .terminateNow }
-        cards.window?.close()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.reply(toApplicationShouldTerminate: true) }
-        return .terminateLater
-    }
-
-    @objc func reposition() {
-        if dragOffset != nil { return }
-        let place = placement.frame(for: size)
-        panel.setFrame(shown || placement.spot != nil ? place : place.offsetBy(dx: 36, dy: -36), display: true)
-    }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any] else { return }
-        switch body["cmd"] as? String {
-        case "drag": startDrag()
-        case "hide": hideStack()
-        case "done":
-            hideStack()
-            awaitingNews = true
-        case "news":
-            guard awaitingNews else { return }
-            awaitingNews = false
-            showStack()
-        case "keys": useKeyboard(body["focus"] as? Bool ?? false)
-        case "quit": quit()
-        default: break
-        }
-    }
-
-    func useKeyboard(_ focus: Bool) {
-        if focus && !panel.wantsKeys {
-            // A card taken into the hand shows the stack again.
-            hiddenByUser = false
-            // Takes the keyboard without bringing this app in front of the browser.
-            panel.makeKeyAndOrderFront(nil)
-            panel.makeFirstResponder(web)
-        } else if !focus && (panel.wantsKeys || panel.isKeyWindow) {
-            // Hand the keyboard back to whatever was being used.
-            panel.orderOut(nil)
-            panel.orderFrontRegardless()
-        }
-        panel.wantsKeys = focus
-        updateVisibility()
-    }
-
-    @objc func takeCard() {
-        hiddenByUser = false
-        updateVisibility()
-        if panel.wantsKeys {
-            panel.makeKeyAndOrderFront(nil)
-            panel.makeFirstResponder(web)
-        }
-        web.evaluateJavaScript("window.learn && window.learn.take()", completionHandler: nil)
     }
 
     func registerHotKey() {
         var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
             let delegate = Unmanaged<AppDelegate>.fromOpaque(context!).takeUnretainedValue()
-            DispatchQueue.main.async { delegate.takeCard() }
+            var pressed = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &pressed)
+            let number = pressed.id
+            DispatchQueue.main.async { if number == 2 { delegate.openAll() } else { delegate.toggle() } }
             return noErr
         }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), nil)
         let identifier = EventHotKeyID(signature: OSType(0x4C52_4E31), id: 1)
         hotKeyStatus = RegisterEventHotKey(UInt32(kVK_ANSI_L), UInt32(controlKey | optionKey), identifier, GetApplicationEventTarget(), 0, &hotKey)
-    }
-
-    func watchForDebugSignal() {
-        guard let directory = debugDirectory else { return }
-        for (number, run) in [(SIGUSR1, { self.writeDebug(to: directory) }), (SIGUSR2, { self.runDebugCommand(in: directory) })] {
-            signal(number, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            source.setEventHandler(handler: run)
-            source.resume()
-            signalSources.append(source)
-        }
-    }
-
-    // Tests only: run script in a window, or choose a menu item by name.
-    func runDebugCommand(in directory: String) {
-        guard let command = try? String(contentsOfFile: directory + "/command", encoding: .utf8) else { return }
-        let parts = command.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return }
-        switch parts[0] {
-        case "eval": web.evaluateJavaScript(parts[1], completionHandler: nil)
-        case "cards-eval": cards.web?.evaluateJavaScript(parts[1], completionHandler: nil)
-        case "close-cards": cards.window?.performClose(nil)
-        case "key":
-            let codes: [String: (UInt16, String)] = ["space": (49, " "), "1": (18, "1"), "return": (36, "\r"), "e": (14, "e")]
-            guard let (code, text) = codes[parts[1]] else { return }
-            for type in [NSEvent.EventType.keyDown, .keyUp] {
-                if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                windowNumber: panel.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
-                    panel.sendEvent(event)
-                }
-            }
-        case "click", "down", "up":
-            // "x,y,times" measured in the page, from its top left corner.
-            let numbers = parts[1].split(separator: ",").compactMap { Double($0) }
-            guard numbers.count == 3 else { return }
-            let at = NSPoint(x: numbers[0] * scale, y: panel.frame.height - numbers[1] * scale)
-            let types: [NSEvent.EventType] = parts[0] == "down" ? [.leftMouseDown] : parts[0] == "up" ? [.leftMouseUp] : [.leftMouseDown, .leftMouseUp]
-            for count in 1...Int(numbers[2]) {
-                for type in types {
-                    if let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                      windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) {
-                        panel.sendEvent(event)
-                    }
-                }
-            }
-        case "menu":
-            let menu = NSMenu()
-            fill(menu)
-            let index = menu.indexOfItem(withTitle: parts[1])
-            if index >= 0 && menu.item(at: index)!.isEnabled { menu.performActionForItem(at: index) }
-        default: break
-        }
-    }
-
-    func writeDebug(to directory: String) {
-        let screen = (NSScreen.screens.first ?? NSScreen.main!).visibleFrame
-        let full = (NSScreen.screens.first ?? NSScreen.main!).frame
-        let menu = NSMenu()
-        fill(menu)
-        let facts: [String: Any] = [
-            "frame": [panel.frame.minX, panel.frame.minY, panel.frame.width, panel.frame.height],
-            "screens": NSScreen.screens.map { [$0.visibleFrame.minX, $0.visibleFrame.minY, $0.visibleFrame.width, $0.visibleFrame.height] },
-            "screen": [screen.minX, screen.minY, screen.width, screen.height],
-            "screenFrame": [full.minX, full.minY, full.width, full.height],
-            "level": panel.level.rawValue,
-            "shown": shown,
-            "hiddenByUser": hiddenByUser,
-            "moved": placement.spot != nil,
-            "scale": Double(scale),
-            "alpha": panel.alphaValue,
-            "clickThrough": panel.ignoresMouseEvents,
-            "visible": panel.isVisible,
-            "isKey": panel.isKeyWindow,
-            "wantsKeys": panel.wantsKeys,
-            "appActive": NSApp.isActive,
-            "frontApp": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",
-            "joinsAllSpaces": panel.collectionBehavior.contains(.canJoinAllSpaces),
-            "overFullScreen": panel.collectionBehavior.contains(.fullScreenAuxiliary),
-            "hotKeyRegistered": hotKeyStatus == noErr,
-            "cardsOpen": cards.isOpen,
-            "cardsKey": cards.window?.isKeyWindow ?? false,
-            "menu": menu.items.filter { !$0.isSeparatorItem }.map { "\($0.title)\($0.state == .on ? " [on]" : "")\($0.isEnabled ? "" : " [off]")" },
-        ]
-        func save(_ view: WKWebView, _ name: String, then: @escaping () -> Void) {
-            view.takeSnapshot(with: nil) { image, _ in
-                if let tiff = image?.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
-                   let png = bitmap.representation(using: .png, properties: [:]) {
-                    try? png.write(to: URL(fileURLWithPath: directory + "/" + name))
-                }
-                then()
-            }
-        }
-        let finish = {
-            if let json = try? JSONSerialization.data(withJSONObject: facts, options: [.prettyPrinted, .sortedKeys]) {
-                try? json.write(to: URL(fileURLWithPath: directory + "/panel.json"))
-            }
-        }
-        save(web, "panel.png") {
-            if self.cards.isOpen, let view = self.cards.web { save(view, "cards.png", then: finish) } else { finish() }
-        }
+        RegisterEventHotKey(UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4C52_4E31), id: 2), GetApplicationEventTarget(), 0, &allKey)
     }
 }
 

@@ -1,0 +1,396 @@
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Learn Big Ideas Mocks</title>
+<style>
+:root {
+  --desk: #eef2fa; --ink: #14213d; --soft: #556080; --line: #cfd8ea; --link: #1d57c9;
+  --paper: #ffffff; --card-ink: #14213d; --card-soft: #556080; --rule: #a7c5f2; --blue: #1d57c9; --red: #d92d35; --edge: #b8c4da; --tint: #e8f0fd;
+  --font: "Avenir Next", Avenir, -apple-system, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --desk: #101a31; --ink: #e8eefb; --soft: #a9b5d3; --line: #2b3a5e; --link: #8fb4ff; color-scheme: dark } }
+:root[data-theme="dark"] { --desk: #101a31; --ink: #e8eefb; --soft: #a9b5d3; --line: #2b3a5e; --link: #8fb4ff; color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--desk); color: var(--ink); font: 15px/1.55 var(--font); }
+main { max-width: 980px; margin: 0 auto; padding-block: 30px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 29px; line-height: 1.22; margin: 0 0 10px; text-wrap: balance; }
+h2 { font-size: 21px; margin: 0 0 8px; text-wrap: balance; }
+h3 { font-size: 16px; margin: 0 0 6px; }
+p { margin: 0 0 10px; max-width: 68ch; }
+a { color: var(--link); }
+section { border-top: 2px solid var(--red); padding-top: 22px; margin-top: 40px; }
+.soft { color: var(--soft); }
+button, input { font: inherit; font-size: 13.5px; border-radius: 6px; border: 1px solid var(--edge); background: #fff; color: var(--card-ink); padding: 7px 13px; }
+button { cursor: pointer; }
+button:hover { background: var(--tint); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+button.main { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+button.main:hover { background: #1747a6; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.window { background: var(--paper); color: var(--card-ink); border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; box-shadow: 0 18px 40px #0b132b33; margin-top: 16px; }
+.window a { color: var(--blue); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; background: #dfe5f1; padding: 8px 10px; }
+.tabs button { background: transparent; border-color: transparent; }
+.tabs button[aria-selected="true"] { background: #fff; border-color: var(--edge); font-weight: 600; }
+.tabs .skip { margin-left: auto; font-size: 12px; }
+.view { padding: 22px 24px; min-height: 380px; position: relative; }
+.view .soft { color: var(--card-soft); }
+.sentence { display: inline; border: 0; border-radius: 3px; padding: 2px 0; text-align: left; font-size: 15.5px; line-height: 1.9; cursor: pointer; background: transparent; border-bottom: 1px dashed var(--rule); }
+.sentence[aria-pressed="true"] { background: #cfe0ff; }
+.sentence.saved { border-bottom: 2px solid var(--red); }
+.video { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; border-top: 1px solid var(--rule); padding-top: 16px; }
+.screen { background: #14213d; color: #fff; border-radius: 8px; padding: 22px 26px; font-size: 13px; }
+.keys { position: sticky; bottom: 0; background: #fff; padding-top: 10px; }
+.toast { min-height: 36px; display: flex; gap: 10px; align-items: center; margin-top: 8px; font-size: 13.5px; }
+.toast b { border-left: 3px solid var(--red); padding-left: 8px; }
+.card { max-width: 480px; margin: 14px auto 0; background: linear-gradient(transparent 38px, var(--red) 38px 40px, transparent 40px), #fff; border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 12px 28px #0b132b2e; padding: 0 18px 16px; }
+.card > header { height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--card-soft); white-space: nowrap; overflow: hidden; }
+.card > header span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ruled { background: repeating-linear-gradient(transparent 0 25px, var(--rule) 25px 26px, transparent 26px 28px); line-height: 28px; font-size: 18px; margin: 0; min-height: 56px; }
+.answer { color: #2a4a8a; margin-top: 10px; }
+.doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
+.doors button { text-align: left; padding: 14px; border-top: 3px solid var(--red); line-height: 1.4; }
+.doors small, .trail small { display: block; color: var(--card-soft); font-size: 11.5px; margin-top: 6px; }
+.generated { border: 1px dashed var(--blue); border-radius: 8px; padding: 10px 12px; margin-top: 12px; font-size: 14px; }
+.trail { border-left: 3px solid var(--red); padding-left: 12px; margin-top: 14px; font-size: 14px; }
+.trail .child { margin-left: 18px; }
+.find { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.find input { flex: 1 1 220px; min-width: 0; }
+.table { overflow-x: auto; background: var(--paper); border-radius: 8px; border: 1px solid var(--edge); margin-top: 16px; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13.5px; color: var(--card-ink); }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { border-bottom: 2px solid var(--red); }
+td:first-child { font-weight: 600; width: 22%; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; border: 1px solid var(--blue); color: var(--blue); border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
+.tag.cut { border-color: var(--red); color: var(--red); }
+.said { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 16px; }
+.said article { background: var(--paper); color: var(--card-ink); border: 1px solid var(--edge); border-top: 3px solid var(--red); border-radius: 8px; padding: 14px 16px; font-size: 13.5px; min-width: 0; }
+.said a { color: var(--blue); }
+blockquote { margin: 10px 0 0; border-left: 2px solid var(--rule); padding-left: 10px; }
+blockquote footer { color: var(--card-soft); font-size: 12px; }
+li { margin-bottom: 6px; max-width: 70ch; }
+@media (max-width: 640px) {
+  .view { padding: 16px; } .tabs .skip { margin-left: 0; }
+  table { min-width: 0; } thead { display: none; } tbody, tr, td { display: block; }
+  tr { border-bottom: 1px solid var(--rule); padding: 8px 0; }
+  td { border: 0; padding: 3px 12px; } td:first-child { width: auto; }
+  td + td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--card-soft); }
+}
+</style>
+
+<main>
+  <h1>Save without deciding. Park your curiosity. Keep the night short.</h1>
+  <p>My last version added work. Five cards from each save would have meant checking up to 30 cards after six saves. This version gives you one card a save, a second key for things you wonder about, and a night that ends.</p>
+
+  <section>
+    <h2>Try the day</h2>
+    <p class="soft">An example with made up text. Pick a sentence, press a button, then open Tonight.</p>
+    <div class="window">
+      <div class="tabs" role="tablist" aria-label="Parts of the day">
+        <button role="tab" data-view="read">1. Reading</button>
+        <button role="tab" data-view="night" id="nightTab">2. Tonight</button>
+        <button role="tab" data-view="hole">3. Rabbit hole</button>
+        <button class="skip" id="skip">Skip 7 days</button>
+      </div>
+      <div class="view" id="view"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What should feel good</h2>
+    <p class="soft">These are guesses until someone new tries them.</p>
+    <ul>
+      <li>You press one key and your page stays as it was.</li>
+      <li>A question you could not chase comes back at night as a door you can open.</li>
+      <li>Following it leaves a trail, so you can see how you got there.</li>
+      <li>It ends in a card in your own words.</li>
+      <li>Letting something go is a normal way to finish.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Walked through as a reader</h2>
+    <p class="soft">Reasoned from the current code and your PRD. No new user has tried any of this.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Moment</th><th>Where it breaks</th><th>Change</th></tr></thead>
+        <tbody>
+          <tr><td>First try</td><td>Needs a Mac, Node, Xcode tools, a Claude login, a start script and a manually loaded extension. I expect most new people to stop here.</td><td>The first save should need only the extension. Anki stays optional. How Claude runs without the local helper is unsolved.</td></tr>
+          <tr><td>Saving mid read</td><td>A card opens on the page and waits for your check.</td><td>Nothing opens. A short note with Undo. Cards are drafted while you read.</td></tr>
+          <tr><td>A tangent</td><td>The PRD has ⌥E open a side panel, which starts the rabbit hole you wanted to avoid.</td><td>⌥E parks it with a link to the spot. Explore later.</td></tr>
+          <tr><td>A thought with no highlight</td><td>You must type both a question and an answer.</td><td>One line is enough when you are only wondering.</td></tr>
+          <tr><td>A video</td><td>Reading captions can return nothing because YouTube now asks for a proof token (<a href="https://github.com/jdepoix/youtube-transcript-api/issues/592">example report</a>).</td><td>Save a link to the second first. Add cards from captions once that is proven.</td></tr>
+          <tr><td>Evening</td><td>You are tired, and checking drafts is a chore.</td><td>One card at a time, five new cards at most, then one optional rabbit hole.</td></tr>
+          <tr><td>Four missed days</td><td>A pile greets you, and you close it.</td><td>Anything you have not decided on fades after 7 days. No counts of what is overdue.</td></tr>
+          <tr><td>Second month</td><td>New cards add up into long reviews. One <a href="https://my-senpai.com/insights/why-people-quit-anki.html">blog</a> names this backlog as the main reason people quit Anki.</td><td>The daily limit of five protects the forever deck.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Which ideas survive</h2>
+    <div class="table">
+      <table>
+        <thead><tr><th>Idea</th><th>Verdict</th><th>Reason</th></tr></thead>
+        <tbody>
+          <tr><td>Curiosity cards</td><td><span class="tag">Add</span></td><td>Costs one key. They are not memorised. Each is explored once, kept for later or let go.</td></tr>
+          <tr><td>Check cards at night</td><td><span class="tag">Keep</span></td><td>Removes the interruption. Only works if the night is short and skipping is safe.</td></tr>
+          <tr><td>Source and passage on the back</td><td><span class="tag">Keep</span></td><td>Adds context and asks nothing of you.</td></tr>
+          <tr><td>Several cards for a big idea</td><td><span class="tag">Only on request</span></td><td>More cards mean more checking and more review. Offer a second card after you keep the first.</td></tr>
+          <tr><td>One picture, one blank</td><td><span class="tag">Test first</span></td><td>I rated it too highly. A wrong diagram is harder to spot than a wrong sentence, and <a href="https://notes.andymatuschak.org/Using_machine_learning_to_generate_good_spaced_repetition_prompts_from_explanatory_text">Andy Matuschak's older tests</a> found models weak on complex concepts. Try it on ten real highlights.</td></tr>
+          <tr><td>Explain it back every night</td><td><span class="tag cut">Cut</span></td><td>Minutes of effort for each idea, at the most tiring time.</td></tr>
+          <tr><td>Rich YouTube capture</td><td><span class="tag cut">Shrink</span></td><td>Start with the link to the second.</td></tr>
+          <tr><td>Direct Anki sync</td><td><span class="tag">Later</span></td><td>Needs an add-on and Anki open. You already have a file export.</td></tr>
+          <tr><td>Answers to curiosities in advance</td><td><span class="tag cut">Cut</span></td><td>Show one only when asked, labelled as generated. Links should come from the page or a search, since a model can invent them.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>What people say</h2>
+    <p class="soft">Reddit blocks the search tool, so none of this is from Reddit. It is mostly Hacker News, a small and technical crowd, and I chose these quotes from a few threads.</p>
+    <div class="said">
+      <article>
+        <h3>Making cards is the hurdle</h3>
+        <blockquote>"creating cards was too much work."<footer><a href="https://news.ycombinator.com/item?id=44020591">jkmcf</a></footer></blockquote>
+        <blockquote>The other side: "Half the benefit of SRS comes from working out what the flashcards are."<footer><a href="https://news.ycombinator.com/item?id=44020591">kqr</a></footer></blockquote>
+      </article>
+      <article>
+        <h3>Machine written cards split opinion</h3>
+        <blockquote>"I have never find the cards to be useful by default"<footer><a href="https://news.ycombinator.com/item?id=45790443">thomascountz</a></footer></blockquote>
+        <blockquote>"I think that the cards are good enough as they are"<footer><a href="https://news.ycombinator.com/item?id=44020591">andy12_</a></footer></blockquote>
+      </article>
+      <article>
+        <h3>Later often means never</h3>
+        <blockquote>On read-it-later apps: "They are where my good intentions go to die."<footer><a href="https://news.ycombinator.com/item?id=46880866">al_borland</a></footer></blockquote>
+        <blockquote>"akin to an unused (and eventually cancelled) gym membership."<footer><a href="https://news.ycombinator.com/item?id=45276626">rickcarlino</a>, on spaced repetition apps</footer></blockquote>
+      </article>
+      <article>
+        <h3>An inbox appeals</h3>
+        <blockquote>"an inbox where you just toss things you think are worth remembering"<footer><a href="https://news.ycombinator.com/item?id=44020591">allenu</a></footer></blockquote>
+      </article>
+    </div>
+    <h3 style="margin-top:22px">Two studies, used with care</h3>
+    <ul>
+      <li>Unfinished goals intruded on an unrelated reading task, and making a plan stopped that (<a href="https://pubmed.ncbi.nlm.nih.gov/21688924/">Masicampo and Baumeister, 2011</a>). My inference is that parking a question helps only if you trust it will come back.</li>
+      <li>In a lab, people remembered more of what they were curious about, including a day later (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4252494">Gruber and others, 2014</a>). It did not test curiosity saved for another day.</li>
+    </ul>
+    <h3 style="margin-top:22px">What already exists</h3>
+    <p><a href="https://www.recall.it/compare">Recall</a>, RemNote and Readwise already turn reading into saved notes or review. <a href="https://chromewebstore.google.com/detail/eldakakjgaphpakhofmcbeobpglgbbea">Curiosity Queue</a> and <a href="https://asklater.top/">AskLater Box</a> already park questions, and Curiosity Queue showed 2 users. Neither capture nor generated cards is new. The possible opening is joining them: one key, a short night, one rabbit hole and no guilt. A few searches cannot show that nobody does this.</p>
+  </section>
+
+  <section>
+    <h2>Prove it in one week</h2>
+    <p>Build only the silent save, the park key and the Tonight page. Use it on your own reading for seven days.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Question</th><th>Pass</th><th>If it fails</th></tr></thead>
+        <tbody>
+          <tr><td>Do you come back?</td><td>4 or more nights of 7</td><td>Try the next morning instead of the night</td></tr>
+          <tr><td>Is it short?</td><td>Usually under 3 minutes</td><td>Lower the limit below five</td></tr>
+          <tr><td>Are drafts good?</td><td>2 of 3 kept without edits</td><td>Fix card writing before adding anything</td></tr>
+          <tr><td>Do rabbit holes get opened?</td><td>1 in 5 or more, and you are glad you did</td><td>Reduce it to a plain list of links</td></tr>
+          <tr><td>Did saving break your focus?</td><td>Never</td><td>Remove whatever appeared</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:16px">These bars are my proposals, so change them before the week starts. This plan also replaces your desktop stack and adds a review page, both of which go against your PRD.</p>
+  </section>
+</main>
+
+<script>
+document.querySelectorAll("table").forEach((table) => {
+  const names = [...table.querySelectorAll("th")].map((cell) => cell.textContent);
+  table.querySelectorAll("tbody tr").forEach((line) => [...line.cells].forEach((cell, i) => { cell.dataset.label = names[i]; }));
+});
+const LIMIT = 5;
+const ideas = {
+  loop: { text: "An agent writes a thought, calls a tool, and reads the observation that comes back.", q: "How does an agent learn what its action did?", a: "It reads the observation the tool sends back",
+    more: "A starting point: the result is added to the model's context, so the next thought can use it. If nothing useful comes back, the agent has to try something else or say it does not know.",
+    next: "What should an agent do when a tool returns nothing?", links: [["ReAct paper", "https://arxiv.org/abs/2210.03629"], ["Building effective agents", "https://www.anthropic.com/engineering/building-effective-agents"]] },
+  alone: { text: "Reasoning alone can sound confident while using facts the model never checked.", q: "Why can reasoning alone mislead?", a: "It may rely on facts it never checked",
+    more: "A starting point: reasoning step by step does not add new information. Calling a tool can, which is the difference between thinking harder and looking something up.",
+    next: "When is reasoning without tools enough?", links: [["Chain of thought paper", "https://arxiv.org/abs/2201.11903"], ["ReAct paper", "https://arxiv.org/abs/2210.03629"]] },
+  cap: { text: "Teams often cap the number of steps so that a stuck agent cannot run forever.", q: "Why cap an agent's steps?", a: "So a stuck agent cannot run forever",
+    more: "A starting point: a limit controls cost and time. The harder question is what the agent should tell the user when it reaches the limit.",
+    next: "What should a user see when the limit is reached?", links: [["Building effective agents", "https://www.anthropic.com/engineering/building-effective-agents"]] },
+  video: { text: "Video at 12:34, about naming tools clearly.", q: "Why do clear tool names matter?", a: "The model uses the name and description to pick a tool",
+    more: "A starting point: the model only sees what you describe. Two tools with similar names invite the wrong call.",
+    next: "How would you test whether a tool name is clear?", links: [["Writing tools for agents", "https://www.anthropic.com/engineering/writing-tools-for-agents"]] },
+};
+const start = () => ({
+  view: "read", picked: null, last: null, typing: false, shown: false, open: null, hint: false, kept: 0, deck: 0, faded: 0, seq: 3,
+  items: [
+    { id: 1, kind: "keep", idea: "video", from: "YouTube, 12:34" },
+    { id: 2, kind: "wonder", idea: "alone", title: ideas.alone.text, from: "Saved yesterday" },
+  ],
+});
+let state = start();
+
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(Boolean));
+  return node;
+};
+const button = (label, run, className = "") => el("button", { type: "button", textContent: label, className, onclick: () => { run(); draw(); } });
+const link = ([label, href]) => el("a", { href, target: "_blank", rel: "noopener", textContent: label });
+const row = (...kids) => el("div", { className: "row" }, ...kids);
+const soft = (text) => el("p", { className: "soft", textContent: text });
+const keeps = () => state.items.filter((item) => item.kind === "keep");
+const wonders = () => state.items.filter((item) => item.kind === "wonder" && !item.parent);
+const remove = (id) => { state.items = state.items.filter((item) => item.id !== id && item.parent !== id); };
+const add = (item) => { const made = { ...item, id: ++state.seq }; state.items.push(made); return made; };
+const go = (view) => { state.view = view; state.shown = false; state.typing = false; };
+
+const save = (kind) => {
+  const key = state.picked;
+  if (!key) {
+    if (kind === "wonder") state.typing = true;
+    else state.last = { text: "Pick a sentence first." };
+    return;
+  }
+  if (state.items.some((item) => item.kind === kind && item.idea === key)) {
+    state.last = { text: "Already saved." };
+  } else {
+    const made = add({ kind, idea: key, title: ideas[key].text, from: key === "video" ? "YouTube, 12:34" : "How agents work" });
+    state.last = { text: kind === "keep" ? "Kept for tonight" : "Parked for later", undo: made.id };
+  }
+  state.picked = null;
+};
+
+const views = {
+  read() {
+    const pick = (key) => {
+      const saved = state.items.some((item) => item.idea === key);
+      const node = button(ideas[key].text, () => { state.picked = state.picked === key ? null : key; }, saved ? "sentence saved" : "sentence");
+      node.setAttribute("aria-pressed", String(state.picked === key));
+      return node;
+    };
+    const video = button("Pick this moment", () => { state.picked = state.picked === "video" ? null : "video"; });
+    video.setAttribute("aria-pressed", String(state.picked === "video"));
+    if (state.picked === "video") video.className = "main";
+    const typed = el("input", { id: "wondering", placeholder: "What are you wondering?", maxLength: 120 });
+    typed.setAttribute("aria-label", "What are you wondering?");
+    const park = () => {
+      const title = typed.value.trim();
+      if (!title) return;
+      const made = add({ kind: "wonder", title, from: "How agents work" });
+      state.typing = false;
+      state.last = { text: "Parked for later", undo: made.id };
+    };
+    typed.onkeydown = (event) => {
+      if (event.key === "Enter") { park(); draw(); }
+      if (event.key === "Escape") { state.typing = false; draw(); }
+    };
+    return [
+      el("h3", { textContent: "How agents work" }),
+      el("p", {}, "An agent is a model that can use tools. ", pick("loop"), " ", pick("alone"), " ", pick("cap")),
+      el("div", { className: "video" }, el("div", { className: "screen", textContent: "▶ Naming tools · 12:34" }), video),
+      el("div", { className: "keys" },
+        row(button("Keep  ⌥S", () => save("keep"), "main"), button("Wonder  ⌥E", () => save("wonder"))),
+        state.typing ? el("div", { className: "find" }, typed, button("Park it", park)) : null,
+        el("div", { className: "toast", role: "status" },
+          state.last ? el("b", { textContent: state.last.text }) : el("span", { className: "soft", textContent: "Wonder with nothing picked lets you type one line." }),
+          state.last?.undo ? button("Undo", () => { remove(state.last.undo); state.last = null; }) : null)),
+    ];
+  },
+  night() {
+    const card = keeps()[0];
+    const left = LIMIT - state.kept;
+    if (card && left > 0) {
+      const idea = ideas[card.idea];
+      const minutes = Math.max(1, Math.ceil(Math.min(keeps().length, left) * 20 / 60));
+      return [
+        soft(`About ${minutes} min. Room for ${left} more new cards today.`),
+        el("div", { className: "card" },
+          el("header", {}, el("span", { textContent: card.from }), el("span", { textContent: `${keeps().length} to look at` })),
+          el("p", { className: "ruled", textContent: idea.q }),
+          state.shown ? el("p", { className: "ruled answer", textContent: card.answer ?? idea.a }) : null,
+          state.shown ? el("p", { className: "soft", textContent: `From: ${idea.text}` }) : null,
+          state.shown
+            ? row(button("Keep forever", () => { state.kept += 1; state.deck += 1; remove(card.id); state.shown = false; }, "main"),
+                button("Drop", () => { remove(card.id); state.shown = false; }))
+            : row(button("Show answer", () => { state.shown = true; }, "main"))),
+      ];
+    }
+    const doors = wonders().slice(0, 3);
+    return [
+      el("h3", { textContent: left > 0 ? "Cards done." : "Five new cards is enough for today." }),
+      soft(doors.length ? "Open one door if you feel like it. Closing here is fine." : "Nothing parked. You are finished."),
+      el("div", { className: "doors" }, ...doors.map((item) => {
+        const door = button(item.title, () => { state.open = item.id; state.hint = false; go("hole"); });
+        door.append(el("small", { textContent: item.from }));
+        return door;
+      })),
+      row(el("span", { className: "soft", textContent: `${state.deck} added to your forever deck in this demo.` })),
+    ];
+  },
+  hole() {
+    const item = state.items.find((candidate) => candidate.id === state.open);
+    if (!item) {
+      const doors = wonders();
+      return [
+        el("h3", { textContent: "Parked curiosities" }),
+        soft(doors.length ? "Pick one." : "Nothing parked. Press Wonder while reading."),
+        el("div", { className: "doors" }, ...doors.map((door) => button(door.title, () => { state.open = door.id; state.hint = false; }))),
+      ];
+    }
+    const idea = ideas[item.idea];
+    const children = state.items.filter((candidate) => candidate.parent === item.id);
+    const found = el("input", { id: "found", placeholder: "What did you find? One line.", maxLength: 80 });
+    found.setAttribute("aria-label", "What did you find?");
+    const leave = () => { state.open = null; };
+    return [
+      el("div", { className: "trail" }, el("b", { textContent: item.title }), el("small", { textContent: `${item.from}. A real card would link to the exact spot.` }),
+        ...children.map((child) => el("div", { className: "child" }, `↳ ${child.title}`))),
+      idea && state.hint ? el("div", { className: "generated" }, el("b", { textContent: "Generated, check it. " }), idea.more) : null,
+      idea ? row(
+        state.hint ? null : button("Give me a starting point", () => { state.hint = true; }),
+        children.length ? null : button(`Wonder further: ${idea.next}`, () => { add({ kind: "wonder", title: idea.next, parent: item.id, from: "From this trail" }); })) : null,
+      idea ? row(el("span", { className: "soft", textContent: "Read:" }), ...idea.links.map(link))
+        : row(link(["Search the web for this", `https://duckduckgo.com/?q=${encodeURIComponent(item.title)}`])),
+      el("div", { className: "find" }, found, button("Make a card", () => {
+        const answer = found.value.trim();
+        if (!answer) { found.placeholder = "Write one line first."; return; }
+        const key = `own${++state.seq}`;
+        ideas[key] = { q: idea ? idea.q : item.title, a: answer, text: item.title };
+        children.forEach((child) => { delete child.parent; });
+        remove(item.id); add({ kind: "keep", idea: key, from: "Your rabbit hole" }); leave(); go("night");
+      }, "main")),
+      row(button("Keep wondering", () => { leave(); go("night"); }), button("Let it go", () => { remove(item.id); leave(); go("night"); })),
+    ];
+  },
+};
+
+function draw() {
+  const typed = document.getElementById("wondering")?.value;
+  const found = document.getElementById("found")?.value;
+  document.querySelectorAll("[role=tab]").forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.view === state.view)));
+  const waiting = keeps().length;
+  document.getElementById("nightTab").textContent = waiting ? `2. Tonight (${waiting})` : "2. Tonight";
+  const view = document.getElementById("view");
+  const held = view.contains(document.activeElement) ? document.activeElement.textContent : null;
+  view.replaceChildren(...views[state.view]().filter(Boolean));
+  if (state.faded) view.prepend(el("p", { role: "status" }, el("b", { textContent: `A week passed. ${state.faded} undecided items faded. Nothing is overdue. ` }), button("Start the demo again", () => { state = start(); })));
+  const input = document.getElementById("wondering");
+  if (input) { input.value = typed ?? ""; input.focus({ preventScroll: true }); }
+  const note = document.getElementById("found");
+  if (note) note.value = found ?? "";
+  if (held && !input) [...view.querySelectorAll("button")].find((node) => node.textContent === held)?.focus({ preventScroll: true });
+}
+document.querySelectorAll("[role=tab]").forEach((tab) => { tab.onclick = () => { state.faded = 0; go(tab.dataset.view); draw(); }; });
+document.getElementById("skip").onclick = () => {
+  state.faded = state.items.length;
+  state.items = []; state.open = null; state.kept = 0; state.last = null; state.picked = null;
+  go("night"); draw();
+};
+document.addEventListener("keydown", (event) => {
+  if (!event.altKey || state.view !== "read" || !["KeyS", "KeyE"].includes(event.code)) return;
+  event.preventDefault();
+  save(event.code === "KeyS" ? "keep" : "wonder");
+  draw();
+});
+draw();
+</script>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Margin: note types</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f1ea; color: #23262d; font: 13px/1.4 "Avenir Next", Avenir, -apple-system, system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 28px; border-bottom: 1px solid #dedacd; background: #fffdf8; }
+h1 { margin: 0 14px 0 0; font-size: 19px; }
+header button { padding: 5px 12px; border: 1px solid #cfcabc; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+header button.on { border-color: #23262d; background: #fff; }
+header i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }
+input { margin-left: auto; width: 220px; padding: 6px 10px; border: 1px solid #cfcabc; border-radius: 8px; font: inherit; }
+section { padding: 6px 28px; }
+h2 { margin: 20px 0 6px; font-size: 16px; }
+.grid { display: flex; flex-wrap: wrap; gap: 30px; padding: 14px 0; }
+figure { margin: 0; width: 198px; }
+figcaption { margin-top: 12px; text-align: center; opacity: .85; }
+figcaption b { margin-right: 4px; opacity: .55; }
+.slot { filter: drop-shadow(0 2px 2px #00000033) drop-shadow(0 8px 8px #00000033); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1></h1><span>Website colour:</span><input id="find" type="search" placeholder="Find a type or group" aria-label="Find a type or group"></header>
+<main></main>
+<script src="../../mock-app/extension/types.js"></script>
+<script src="../../mock-app/extension/paper.js"></script>
+<script>
+const sites = { Original: null, "Hugging Face": "#fcd824", "Chip Huyen": "#e8a84c", Anthropic: "#d97757", Karpathy: "#2a7ae2" };
+const texts = [
+  "A task that requires many steps can take time and money to run.",
+  "A clear, specific tool name removes the guess.",
+  "Systems that combine deterministic logic with AI capabilities.",
+  "Measure what you mean to measure.",
+  "Return the few fields the agent needs.",
+  "A message that says what to try next lets the agent recover.",
+];
+const pages = ["https://huyenchip.com/agents", "https://anthropic.com/research", "https://huggingface.co/learn", "https://karpathy.github.io"];
+document.head.append(Object.assign(document.createElement("style"), { textContent: learnPaper.css }));
+const el = (tag, properties = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+};
+const find = document.getElementById("find");
+let number = 0;
+function draw(colour) {
+  number = 0;
+  document.querySelector("main").replaceChildren(...learnTypes.families.map(([family, list]) =>
+    el("section", {}, el("h2", { textContent: family }), el("div", { className: "grid" }, ...list.map(([slug, name]) => {
+      const text = texts[number % texts.length];
+      const url = pages[++number % pages.length];
+      const { sheet } = learnPaper.build({ text, url }, slug, colour && { paper: "#ffffff", accent: colour });
+      const figure = el("figure", {}, el("div", { className: "slot" }, sheet), el("figcaption", {}, el("b", { textContent: number }), name));
+      figure.dataset.name = `${name} ${family}`.toLowerCase();
+      return figure;
+    })))));
+  document.querySelector("h1").textContent = `${number} note types`;
+  filter();
+}
+function filter() {
+  const wanted = find.value.trim().toLowerCase();
+  document.querySelectorAll("figure").forEach((figure) => (figure.hidden = !figure.dataset.name.includes(wanted)));
+  document.querySelectorAll("section").forEach((section) => (section.hidden = !section.querySelector("figure:not([hidden])")));
+}
+for (const [name, colour] of Object.entries(sites)) {
+  const dot = el("i");
+  dot.style.background = colour ?? "linear-gradient(90deg,#e8b923 50%,#4f83c9 50%)";
+  const button = el("button", { type: "button", className: colour ? "" : "on" }, dot, name);
+  button.addEventListener("click", () => {
+    document.querySelectorAll("header button").forEach((other) => other.classList.toggle("on", other === button));
+    draw(colour);
+  });
+  find.before(button);
+}
+find.addEventListener("input", filter);
+draw(null);
+</script>
+</body>
+</html>

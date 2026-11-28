@@ -40,7 +40,7 @@ final class CornerReturn {
     private let store = UserDefaults(suiteName: environment["LEARN_SETTINGS"] ?? "local.learn.settings")!
     let mac = MacCorner()
 
-    // What the Mac did before Learn took the corner, kept so it can be given back.
+    // What the Mac did before Margin took the corner, kept so it can be given back.
     private var before: String? {
         get { store.string(forKey: "cornerBefore") }
         set { store.set(newValue, forKey: "cornerBefore") }
@@ -57,7 +57,7 @@ final class CornerReturn {
 
     func explainFailure() {
         let alert = NSAlert()
-        alert.messageText = "Learn couldn't change the Mac's corner setting."
+        alert.messageText = "Margin couldn't change the Mac's corner setting."
         alert.informativeText = "You can change it yourself in System Settings, under Desktop & Dock, then Hot Corners."
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
