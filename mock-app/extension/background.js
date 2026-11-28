@@ -138,6 +138,12 @@ function firstPart(text, most = 2_000) {
   return { highlight: text.slice(0, end), shortened: true };
 }
 
+function dedent(text) {
+  const lines = text.split(/\r\n?|\n/).map((line) => line.trimEnd());
+  const indent = lines.reduce((least, line) => (line ? Math.min(least, line.length - line.trimStart().length) : least), Infinity);
+  return lines.map((line) => line.slice(indent)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 const draftOf = (url) => `own:${/#[/!]/.test(url) ? url : url.split("#")[0]}`;
 async function keptDraft(url) {
   const all = await ext.storage.local.get(null);
@@ -153,7 +159,7 @@ async function save(tab, picked, framed) {
   let found = await inPage(tab, { type: "selection" });
   const open = framed || !found || (!found.highlight && (!found.reason || found.pickable));
   if (picked?.trim() && open && /^https?:/i.test(tab.url ?? "")) {
-    found = { url: tab.url, title: tab.title ?? "", ...firstPart(picked.trim()) };
+    found = { url: tab.url, title: tab.title ?? "", ...firstPart(dedent(picked)) };
   }
   if (!found) return;
   if (!found.highlight && found.reason) return toast(tab, found.reason, "warn");
@@ -287,6 +293,9 @@ ext.action.onClicked.addListener(toggle);
 ext.tabs.onUpdated.addListener((tabId, change) => { if (change.status) refresh(tabId); });
 ext.tabs.onRemoved.addListener((tabId) => inTurn(tabId, () => ext.storage.session.remove(onKey(tabId))));
 
+const reach = (tab) =>
+  ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["hold.js"], injectImmediately: true }).catch(() => {});
+
 ext.runtime.onInstalled.addListener(async () => {
   await ext.scripting.unregisterContentScripts().catch(() => {});
   const old = Object.keys(await ext.storage.local.get(null)).filter((key) => key.startsWith("draft:"));
@@ -295,7 +304,9 @@ ext.runtime.onInstalled.addListener(async () => {
   ext.contextMenus.create({ id: "save", title: "Save as sticky note", contexts: ["selection"] });
   ext.contextMenus.create({ id: "all", title: "See all notes", contexts: ["action"] });
   for (const tab of await ext.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
-    if (!tab.discarded) inTurn(tab.id, async () => { if (!(await isOn(tab.id))) await stopScripts(tab.id); });
+    if (tab.discarded) continue;
+    reach(tab);
+    inTurn(tab.id, async () => { if (!(await isOn(tab.id))) await stopScripts(tab.id); });
   }
 });
 

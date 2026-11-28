@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,9 +10,17 @@ export const folder = () => mkdtempSync(join(tmpdir(), "margin-"));
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export const types = () => readFileSync(join(root, "extension/types.js"), "utf8");
 
-export function start({ data, port = 0, args = ["--serve"], env = {} }) {
+export function apart(into) {
+  const copy = join(into, "Margin.app");
+  cpSync(join(binary, "../../.."), copy, { recursive: true });
+  execFileSync("plutil", ["-replace", "CFBundleIdentifier", "-string", "local.margin.tests", join(copy, "Contents/Info.plist")]);
+  execFileSync("codesign", ["--force", "--sign", "-", copy], { stdio: "ignore" });
+  return join(copy, "Contents/MacOS/Margin");
+}
+
+export function start({ data, port = 0, args = ["--serve"], env = {}, program = binary }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, args, { env: { ...process.env, MARGIN_PORT: String(port), MARGIN_DATA: data, MARGIN_EXTENSION_DIR: env.MARGIN_EXTENSION_DIR ?? join(data, "extension"), ...env } });
+    const child = spawn(program, args, { env: { ...process.env, MARGIN_PORT: String(port), MARGIN_DATA: data, MARGIN_EXTENSION_DIR: env.MARGIN_EXTENSION_DIR ?? join(data, "extension"), ...env } });
     let out = "";
     let errors = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`did not start. ${errors}`)); }, 15_000);

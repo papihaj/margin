@@ -2,8 +2,9 @@ const stage = document.getElementById("stage");
 let current = null;
 let press = null;
 
-window.show = (notes, compact) => {
+window.show = (notes, compact, tossing) => {
   document.body.classList.toggle("compact", Boolean(compact));
+  window.tossing = tossing;
   const top = [...notes].sort((a, b) => b.z - a.z || b.createdAt - a.createdAt)[0];
   if (!top) return;
   if (!current || current.id !== top.id || current.looks !== JSON.stringify(lookOf(top))) {
@@ -68,4 +69,4 @@ addEventListener("pointerup", async () => {
   }
 });
 addEventListener("pagehide", () => { if (current) save(current, { keepalive: true }); });
-window.flush = () => (current ? save(current) : null);
+window.flush = () => (current ? current.leaving ?? save(current) : null);

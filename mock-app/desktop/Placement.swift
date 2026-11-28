@@ -46,19 +46,20 @@ enum Placement {
         return fit(frame(x: Double(left - edge.left), y: Double(top + edge.top)), on: screen)
     }
 
-    static func free(avoiding taken: [NSRect], on screen: NSScreen) -> NSRect {
+    static func free(avoiding taken: [NSRect], on screen: NSScreen, by factor: CGFloat = 1) -> NSRect {
         let area = screen.visibleFrame
-        let across = size.width - 24
-        let down = size.height - 24
+        let size = size(by: factor)
+        let edge = edge(of: size)
         var x = area.maxX - size.width + 8
         while x >= area.minX - edge.left {
             var y = area.maxY - size.height
             while y >= area.minY - edge.bottom {
                 let spot = NSRect(x: x, y: y, width: size.width, height: size.height)
-                if !taken.contains(where: { paper(in: $0).intersects(paper(in: spot)) }) { return spot }
-                y -= down
+                let room = paper(in: spot).insetBy(dx: -5, dy: -5)
+                if !taken.contains(where: { paper(in: $0).insetBy(dx: -5, dy: -5).intersects(room) }) { return spot }
+                y -= 24
             }
-            x -= across
+            x -= 24
         }
         let step = CGFloat(taken.count % 8) * 26
         return fit(NSRect(x: area.midX - size.width / 2 + step, y: area.midY - size.height / 2 - step, width: size.width, height: size.height), on: screen)

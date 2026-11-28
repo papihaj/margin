@@ -37,6 +37,7 @@ const pages = {
   "/indent": html('<pre id="p">    if a:\n        return a\n    else:\n        return b</pre>'),
   "/framed": html('<p>Beside a frame.</p><iframe style="position:fixed;left:20px;bottom:20px;width:300px;height:160px" srcdoc="<p>inside</p>"></iframe>'),
   "/hold": html('<p style="margin:0 0 30px"><span id="p">Hold the command key over these words.</span></p><input id="secret" type="password" value="hunter2hunter2" style="font-size:22px;width:300px"><br><iframe style="margin-top:30px;width:520px;height:90px" srcdoc="<span id=q style=font-size:22px>Words that live inside a frame.</span>"></iframe>'),
+  "/gestures": html('<p id="p">Old highlight stays put.</p><canvas id="canvas" width="300" height="40" style="background:#eee;display:block" onmousedown="event.preventDefault()"></canvas><div id="plain" style="user-select:none;height:40px;width:300px">cannot select</div><button id="go">Button</button><br><textarea id="area" style="width:360px;height:28px;font-size:18px">area words to keep</textarea><br><iframe style="width:400px;height:90px" srcdoc="<pre style=margin:0;display:inline-block>    def f():\n        return 1</pre>"></iframe>'),
   "/closed-secret": html('<div id="host"></div><script>const root=document.getElementById("host").attachShadow({mode:"closed"});root.innerHTML=\'<input type="password" value="hunter2">\';window.pick=()=>{const box=root.querySelector("input");box.focus();box.select()}</script>'),
   "/shadow-secret": html('<div id="host"></div><script>const root=document.getElementById("host").attachShadow({mode:"open"});root.innerHTML=\'<input id="s" type="password" value="hunter2">\';</script>'),
   "/keys": html('<p id="p">Keys page.</p><script>window.keys=[];addEventListener("keydown",(e)=>window.keys.push(e.key))</script>'),
@@ -591,6 +592,77 @@ test("holding Command over a password saves nothing", async () => {
   assert.equal((await notes()).length, total);
 });
 
+const command = async (work) => { await page.keyboard.down("Meta"); await work(); await page.keyboard.up("Meta"); await wait(900); };
+
+test("a Command triple click saves the sentence once", async () => {
+  await go("/hold");
+  await page.evaluate(() => { document.getElementById("p").textContent = "Thrice clicked sentence here."; });
+  const total = (await notes()).length;
+  const box = await page.locator("#p").boundingBox();
+  await command(() => page.mouse.click(box.x + 20, box.y + box.height / 2, { clickCount: 3, delay: 20 }));
+  assert.deepEqual((await notes()).slice(total).map((n) => n.text), ["Thrice clicked sentence here."]);
+});
+
+test("a Command gesture that highlights nothing leaves an old highlight alone", async () => {
+  await go("/gestures");
+  await choose("p");
+  const total = (await notes()).length;
+  for (const id of ["canvas", "plain"]) {
+    const box = await page.locator(`#${id}`).boundingBox();
+    await command(async () => { await drag({ ...box, height: box.height }, false); });
+  }
+  await command(async () => page.mouse.dblclick(...(await page.locator("#go").boundingBox().then((b) => [b.x + 10, b.y + 5]))));
+  assert.equal((await notes()).length, total);
+});
+
+test("Command highlighting in a textarea saves, and indented code in a frame stays lined up", async () => {
+  await go("/gestures");
+  await drag(await page.locator("#area").boundingBox(), true);
+  assert.ok(await saved("area words to keep"));
+  const frame = page.frameLocator("iframe");
+  await frame.locator("pre").evaluate((n) => { window.picked = n; });
+  const box = await frame.locator("pre").boundingBox();
+  await command(async () => {
+    await page.mouse.move(box.x + 1, box.y + 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 1, box.y + box.height - 2, { steps: 8 });
+    await page.mouse.up();
+  });
+  assert.ok((await notes()).some((n) => n.text === "def f():\n    return 1"), JSON.stringify((await notes()).at(-1)));
+});
+
+test("a frame taking focus by itself does not finish a note", async () => {
+  await go("/framed");
+  await page.mouse.move(600, 100);
+  await press();
+  await wait(300);
+  await page.keyboard.type("half a sent");
+  await page.evaluate(() => document.querySelector("iframe").focus());
+  await wait(500);
+  assert.ok(!(await saved("half a sent")));
+});
+
+test("a blank note opens after clicking inside a frame", async () => {
+  await go("/framed");
+  const box = await page.locator("iframe").boundingBox();
+  await page.mouse.click(box.x + 30, box.y + 30);
+  await press();
+  await wait(300);
+  await page.keyboard.type("written after the frame");
+  await page.keyboard.press("Enter");
+  await wait(700);
+  assert.ok(await saved("written after the frame"));
+});
+
+test("reaching a tab twice does not make Command highlighting save twice", async () => {
+  await go("/hold");
+  await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); await reach(tab); await reach(tab); });
+  await page.evaluate(() => { document.getElementById("p").textContent = "Only one of these."; });
+  const total = (await notes()).length;
+  await drag(await page.locator("#p").boundingBox(), true);
+  assert.deepEqual((await notes()).slice(total).map((n) => n.text), ["Only one of these."]);
+});
+
 test("the practice page works", async () => {
   await page.goto(`${app.address}/demo`);
   await page.bringToFront();
@@ -631,29 +703,19 @@ test("a site's colour and paper can be changed from the window", async () => {
   assert.ok((await notes()).every((n) => n.look?.accent !== "#8b6fd6"));
 });
 
-test("select all, delete, undo and restore work from the keyboard and the buttons", async () => {
+test("select all and delete work from the keyboard and the buttons", async () => {
   await openWindow();
-  const total = (await notes()).length;
+  const before = await notes();
   await page.keyboard.press("Meta+a");
   await page.keyboard.press("Backspace");
   await wait(600);
   assert.equal((await notes()).length, 0);
-  await page.keyboard.press("Meta+z");
-  await wait(600);
-  assert.equal((await notes()).length, total);
+  for (const note of before) await api.add(note.text, note.url);
+  await openWindow();
   await page.locator("#notes .delete").first().click();
   await wait(600);
-  assert.equal((await notes()).length, total - 1);
-  await page.getByRole("button", { name: /^Deleted/ }).click();
-  await page.keyboard.press("Meta+a");
-  await page.keyboard.press("Backspace");
-  await wait(400);
-  assert.equal((await notes()).length, total - 1);
-  const gone = await page.locator("#gone figure").count();
-  await page.locator("#gone button").first().click();
-  await wait(600);
-  assert.equal(await page.locator("#gone figure").count(), gone - 1);
-  assert.equal((await notes()).length, total);
+  assert.equal((await notes()).length, before.length - 1);
+  assert.equal(await page.getByRole("button", { name: /Deleted|Undo|Restore/ }).count(), 0);
 });
 
 test("words can be edited in the window", async () => {
@@ -769,15 +831,15 @@ const noteScreen = async (words) => {
 };
 const has = async (id) => (await notes()).some((n) => n.id === id);
 
-test("the cross crumples a desktop note into a bin, then deletes it", async () => {
+test("the cross crumples a desktop note, then deletes it", async () => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const made = await noteScreen("crumple me");
   await page.click("#stage .delete");
-  await wait(450);
-  assert.equal(await page.locator(".bin").count(), 1);
+  await wait(200);
+  assert.equal(await page.locator(".creases").count(), 1);
   assert.ok(await has(made.id));
-  await wait(1500);
+  await wait(900);
   assert.ok(!(await has(made.id)));
-  assert.equal(await page.locator(".bin").count(), 0);
 });
 
 test("with reduced motion the cross deletes at once", async () => {
@@ -795,7 +857,7 @@ test("a note comes back whole if it cannot be deleted", async () => {
   await page.click("#stage .delete");
   await wait(1900);
   assert.ok(await has(made.id));
-  assert.equal(await page.locator(".bin, .creases").count(), 0);
+  assert.equal(await page.locator(".creases").count(), 0);
   assert.equal(await page.locator("#stage .paper:not(.under)").evaluate((n) => getComputedStyle(n).clipPath + getComputedStyle(n).opacity), "none1");
   assert.ok(await page.locator("#stage .delete").isEnabled());
   await page.unroute("**/api/notes/delete");
@@ -808,7 +870,7 @@ test("setup and settings read well in a browser and fit a narrow window", async 
   await page.getByRole("button", { name: "Settings" }).click();
   assert.equal(await page.locator("#size:visible").count(), 0);
   await page.setViewportSize({ width: 480, height: 700 });
-  for (const name of [/^Notes/, /^Deleted/, "Setup", "Settings"]) {
+  for (const name of [/^Notes/, "Setup", "Settings"]) {
     await page.getByRole("button", { name }).click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(name));
   }

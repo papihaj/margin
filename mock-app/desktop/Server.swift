@@ -104,7 +104,7 @@ final class Routes {
         switch "\(request.method) \(request.path)" {
         case "GET /api/notes":
             library.purge()
-            return .json(["notes": encoded(library.notes), "deleted": encoded(library.deleted), "sites": encoded(library.sites), "limit": Library.limit])
+            return .json(["notes": encoded(library.notes), "sites": encoded(library.sites), "limit": Library.limit])
         case "POST /api/notes/add":
             let result = try library.add(url: body["url"], title: body["title"], text: body["text"], look: body["look"])
             return .json(["status": result.status, "note": encoded(result.note)])
@@ -114,8 +114,6 @@ final class Routes {
             try library.delete(id: body["id"])
         case "POST /api/notes/delete-many":
             return .json(["count": try library.delete(ids: body["ids"])])
-        case "POST /api/notes/restore":
-            return .json(["count": try library.restore(ids: body["ids"])])
         case "POST /api/notes/place":
             try library.place(ids: body["ids"], x: body["x"], y: body["y"], onto: body["onto"])
         case "POST /api/notes/flip":

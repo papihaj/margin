@@ -14,7 +14,8 @@ Hold Command while you highlight text on a web page. It becomes a sticky note on
 - Save with the keyboard, the right-click menu or the Save note button
 - Write your own note when nothing is highlighted
 - Drag notes anywhere and stack them into groups
-- Search, filter by website and restore deleted notes in the Margin window
+- Search and filter by website in the Margin window
+- Deleted notes go to your Mac's Trash
 
 IMPORTANT: this extension works only together with the Margin app for Mac (Apple chip, macOS 14 or later). Download it from https://github.com/papihaj/margin
 

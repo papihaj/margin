@@ -10,17 +10,12 @@ const rows = new Map();
 let offline = false;
 const bar = document.getElementById("bar");
 const picked = new Set();
-let deleted = [];
-let hideUndo;
 
 function paint() {
   for (const [id, row] of rows) row.sheet.classList.toggle("selected", picked.has(id));
   const choosing = picked.size > 0;
-  bar.hidden = !choosing && !deleted.length;
-  const amount = choosing ? picked.size : deleted.length;
-  bar.querySelector("span").textContent = `${amount} note${amount === 1 ? "" : "s"} ${choosing ? "selected" : "deleted"}`;
-  document.getElementById("remove").hidden = document.getElementById("done").hidden = !choosing;
-  document.getElementById("undo").hidden = choosing;
+  bar.hidden = !choosing;
+  bar.querySelector("span").textContent = `${picked.size} note${picked.size === 1 ? "" : "s"} selected`;
 }
 
 function selectAll() {
@@ -45,77 +40,20 @@ async function removePicked() {
     return;
   }
   for (const id of ids) if (!rows.get(id)?.dirty) localStorage.removeItem(draftKey(id));
-  deleted = ids;
   picked.clear();
-  clearTimeout(hideUndo);
-  hideUndo = setTimeout(() => { deleted = []; paint(); }, 20_000);
   changed();
   await load();
-}
-
-async function bringBack(ids) {
-  try {
-    await api("/api/notes/restore", { ids });
-  } catch {
-    return;
-  }
-  deleted = deleted.filter((id) => !ids.includes(id));
-  changed();
-  await load();
-}
-
-function undo() {
-  if (deleted.length) bringBack(deleted);
-}
-
-const bin = new Map();
-const left = (note) => {
-  const minutes = Math.max(1, Math.ceil((note.deletedAt + 24 * 60 * 60 * 1000 - Date.now()) / 60_000));
-  return minutes > 60 ? `${Math.ceil(minutes / 60)} hours left` : `${minutes} minute${minutes === 1 ? "" : "s"} left`;
-};
-
-function showDeleted(notes) {
-  const ids = new Set(notes.map((note) => note.id));
-  for (const [id, item] of bin) {
-    if (!ids.has(id)) { item.element.remove(); bin.delete(id); }
-  }
-  [...notes].sort((a, b) => b.deletedAt - a.deletedAt).forEach((note, index) => {
-    const looks = JSON.stringify(lookOf(note));
-    let item = bin.get(note.id);
-    if (item && item.looks !== looks) {
-      item.element.remove();
-      item = null;
-    }
-    if (!item) {
-      const { sheet, link } = learnPaper.build(note, ...lookOf(note));
-      link.target = native ? "_self" : "_blank";
-      const time = document.createElement("span");
-      const button = Object.assign(document.createElement("button"), { type: "button", className: "pill", textContent: "Restore", onclick: () => bringBack([note.id]) });
-      const element = document.createElement("figure");
-      const foot = document.createElement("figcaption");
-      foot.append(time, button);
-      element.append(sheet, foot);
-      bin.set(note.id, (item = { element, time, looks }));
-    }
-    item.time.textContent = left(note);
-    const holder = document.getElementById("gone");
-    if (holder.children[index] !== item.element) holder.insertBefore(item.element, holder.children[index] ?? null);
-  });
-  document.getElementById("no-gone").hidden = notes.length > 0;
-  document.getElementById("gone-count").textContent = notes.length || "";
 }
 
 document.getElementById("all").addEventListener("click", selectAll);
 document.getElementById("remove").addEventListener("click", removePicked);
-document.getElementById("undo").addEventListener("click", undo);
 document.getElementById("done").addEventListener("click", clear);
 addEventListener("keydown", (event) => {
   const searching = event.target === find && !(event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey) && !find.value);
   if (event.target.isContentEditable || searching) return;
-  if (tab !== "notes" && event.key.toLowerCase() !== "z") return;
+  if (tab !== "notes") return;
   const command = event.metaKey || event.ctrlKey;
   const run = command && event.key.toLowerCase() === "a" ? selectAll
-    : command && event.key.toLowerCase() === "z" ? undo
     : event.key === "Backspace" || event.key === "Delete" ? removePicked
     : event.key === "Escape" ? clear
     : null;
@@ -207,7 +145,6 @@ async function load() {
     settings = result.sites;
     showSites(result.notes);
     show(result.notes);
-    showDeleted(result.deleted);
     offline = false;
   } catch {
     offline = true;
@@ -286,10 +223,10 @@ function open(name) {
 for (const button of document.querySelectorAll("nav button")) button.addEventListener("click", () => open(button.dataset.tab));
 
 const send = (message) => native?.postMessage(message);
-const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false };
+const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false, toss: false };
 window.setState = (next) => {
   Object.assign(state, next);
-  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact]]) {
+  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact], ["toss", state.toss]]) {
     document.getElementById(id).setAttribute("aria-checked", String(on));
   }
   for (const button of document.querySelectorAll("#size button")) button.setAttribute("aria-pressed", String(button.dataset.size === state.size));

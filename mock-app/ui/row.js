@@ -80,22 +80,24 @@ function makeRow(note) {
     localStorage.removeItem(draftKey(note.id));
   });
   words.addEventListener("keydown", (event) => { if (event.key === "Escape") words.blur(); });
-  const remove = Object.assign(document.createElement("button"), { type: "button", className: "delete", textContent: "✕", title: "Delete this note. It is kept for 24 hours." });
+  const remove = Object.assign(document.createElement("button"), { type: "button", className: "delete", textContent: "✕", title: "Move this note to the Trash" });
   remove.addEventListener("click", async () => {
     remove.disabled = true;
-    await save(row);
-    const tossed = await window.toss?.(sheet).catch(() => null);
-    try {
-      await api("/api/notes/delete", { id: note.id });
-    } catch {
-      tossed?.undo();
-      remove.disabled = false;
-      return;
-    }
-    tossed?.done();
-    if (!row.dirty) localStorage.removeItem(draftKey(note.id));
-    changed();
-    dispatchEvent(new Event("note-deleted"));
+    row.leaving = (async () => {
+      await save(row);
+      const tossed = await window.crumple?.(sheet, note.id).catch(() => null);
+      try {
+        await api("/api/notes/delete", { id: note.id });
+      } catch {
+        tossed?.undo();
+        remove.disabled = false;
+        return;
+      }
+      tossed?.done();
+      if (!row.dirty) localStorage.removeItem(draftKey(note.id));
+      changed();
+      dispatchEvent(new Event("note-deleted"));
+    })();
   });
   sheet.append(remove);
   return row;

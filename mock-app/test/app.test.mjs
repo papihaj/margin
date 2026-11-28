@@ -1,9 +1,9 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { start, client, folder, remove, wait } from "./helpers.mjs";
+import { start, client, folder, remove, wait, apart } from "./helpers.mjs";
 
 const data = folder();
 const control = folder();
@@ -11,7 +11,8 @@ const suite = `local.margin.test.${process.pid}`;
 const env = { MARGIN_TEST_DIR: control, MARGIN_SETTINGS: suite, MARGIN_EXTENSION_DIR: join(control, "Margin Extension") };
 let app;
 let api;
-const open = async () => { app = await start({ data, args: [], env }); api = client(app.address); };
+const program = apart(folder());
+const open = async () => { app = await start({ data, args: [], env, program }); api = client(app.address); };
 
 async function file(name) {
   const path = join(control, name);
@@ -63,6 +64,7 @@ before(open);
 after(async () => {
   await app.stop();
   remove(data);
+  remove(join(program, "../../../.."));
   remove(control);
   try {
     execFileSync("defaults", ["delete", suite], { stdio: "ignore" });
@@ -148,12 +150,11 @@ test("a change of paper or colour reaches the note on screen", async () => {
   await until(async () => (await inNote(a.id, "document.querySelector('#stage .paper:not(.under)').className + document.querySelector('#stage .paper:not(.under)').style.getPropertyValue('--accent')"))?.includes("style-receipt"), "paper changed");
 });
 
-test("one click on the cross removes a note", async () => {
+test("one click on the cross moves a note to the trash", async () => {
   await inNote(b.id, "(document.querySelector('#stage .delete').click(), true)");
   await until(async () => (await look()).windows.length === 1, "window gone");
-  const state = await api.all();
-  assert.deepEqual(state.deleted.map((n) => n.id), [b.id]);
-  await api.call("/api/notes/restore", { ids: [b.id] });
+  assert.deepEqual(readdirSync(join(data, "Trash")), ["Margin note - second note.txt"]);
+  b = (await api.add("second note", "https://two.com")).note;
   await shows(b.id, "second note");
 });
 
@@ -327,6 +328,19 @@ test("compact text applies to the notes on screen", async () => {
   await until(async () => (await compact()) === true, "compact");
   await inWindow("(document.getElementById('compact').click(), true)");
   await until(async () => (await compact()) === false, "regular");
+});
+
+test("a crumpled note flies to the Trash when that is switched on", async () => {
+  const note = (await api.add("watch me fly", "https://fly.example")).note;
+  await settings();
+  const on = () => inWindow("document.getElementById('toss').getAttribute('aria-checked')");
+  if ((await on()) !== "true") await inWindow("(document.getElementById('toss').click(), true)");
+  await until(async () => (await inNote(note.id, "window.tossing")) === true, "switched on");
+  const before = (await look()).landed.length;
+  await inNote(note.id, "(document.querySelector('#stage .delete').click(), true)");
+  await until(async () => (await look()).landed.length === before + 1, "landed");
+  assert.ok(!(await api.all()).notes.some((n) => n.id === note.id));
+  await inWindow("(document.getElementById('toss').click(), true)");
 });
 
 test("many notes share one web process, and all come back if it crashes", async () => {

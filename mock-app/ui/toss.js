@@ -1,5 +1,6 @@
-window.toss = async (sheet) => {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !sheet.animate) return null;
+window.crumple = async (sheet, id) => {
+  const wanted = window.tossing ?? !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!wanted || !sheet.animate) return null;
   const stage = sheet.parentElement;
   const around = (reach, jag) => {
     const edge = [];
@@ -29,16 +30,6 @@ window.toss = async (sheet) => {
   }
   sheet.append(creases);
 
-  const svg = (name, attributes) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-    return node;
-  };
-  const bin = svg("svg", { viewBox: "0 0 44 52", width: 44, height: 52, class: "bin" });
-  const lid = svg("g", { class: "lid" });
-  lid.append(svg("rect", { x: 4, y: 9, width: 36, height: 5, rx: 2.5, fill: "#8d929c" }), svg("rect", { x: 16, y: 5, width: 12, height: 5, rx: 2, fill: "#8d929c" }));
-  bin.append(svg("path", { d: "M8 16h28l-3 31a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3z", fill: "#b9bec8" }), svg("path", { d: "M16 22v22M22 22v22M28 22v22", stroke: "#8d929c", "stroke-width": 2, "stroke-linecap": "round" }), lid);
-  document.body.append(bin);
   stage.style.pointerEvents = "none";
 
   const play = (node, frames, options) => node.animate(frames, { fill: "forwards", ...options });
@@ -50,30 +41,18 @@ window.toss = async (sheet) => {
       { clipPath: around(43, 5), transform: "rotate(48deg) scale(.31)", offset: 1 },
     ], { duration: 430, easing: "ease-in" }),
     play(creases, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 }),
-    play(bin, [{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: 180, easing: "ease-out", fill: "both" }),
-    play(lid, [{ transform: "none" }, { transform: "rotate(-38deg)" }], { duration: 160, delay: 330 }),
   ];
-  await running[3].finished;
-  const flight = play(sheet, [
-    { transform: "rotate(48deg) scale(.31)", opacity: 1, offset: 0 },
-    { transform: "translate(22px, -34px) rotate(150deg) scale(.27)", opacity: 1, offset: 0.4 },
-    { transform: "translate(53px, 56px) rotate(290deg) scale(.17)", opacity: 1, offset: 0.9 },
-    { transform: "translate(53px, 74px) rotate(320deg) scale(.1)", opacity: 0, offset: 1 },
-  ], { duration: 430, easing: "cubic-bezier(.4,.1,.7,1)" });
-  running.push(flight);
-  await flight.finished;
-  running.push(play(lid, [{ transform: "rotate(-38deg)" }, { transform: "none" }], { duration: 110 }));
-  running.push(play(bin, [{ transform: "none" }, { transform: "rotate(7deg)" }, { transform: "rotate(-5deg)" }, { transform: "none" }], { duration: 230, delay: 90 }));
-  await running.at(-1).finished;
+  await Promise.race([running[0].finished, new Promise((done) => setTimeout(done, 600))]);
+  window.webkit?.messageHandlers?.learn?.postMessage({ cmd: "crumpled", id });
 
   const done = () => {
-    bin.remove();
+    sheet.style.visibility = "hidden";
     stage.style.pointerEvents = "";
   };
   return {
     done,
     undo() {
-      done();
+      stage.style.pointerEvents = "";
       creases.remove();
       running.forEach((animation) => animation.cancel());
     },

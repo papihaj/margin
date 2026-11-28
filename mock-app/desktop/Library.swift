@@ -39,7 +39,6 @@ struct Note: Codable, Equatable {
     var group: Group?
     var look: Look?
     var deletedAt: Double?
-    var mates: [String]?
     var site: String?
 
     init(id: String, text: String, url: String, title: String, createdAt: Double, style: String) {
@@ -66,7 +65,6 @@ struct Note: Codable, Equatable {
         scale = (try? values.decode(Double.self, forKey: .scale)).map(Library.sized)
         group = try? values.decode(Group.self, forKey: .group)
         deletedAt = try? values.decode(Double.self, forKey: .deletedAt)
-        mates = try? values.decode([String].self, forKey: .mates)
     }
 }
 
@@ -176,12 +174,15 @@ final class Library {
 
     let file: URL
     let papers: Papers
+    let bin: URL?
     var onChange: () -> Void = {}
+    var onTrash: ([String]) -> Void = { _ in }
     private var shelf: Shelf
     private var unwritten = false
 
-    init(directory: URL, papers: Papers) throws {
+    init(directory: URL, papers: Papers, bin: URL?) throws {
         self.papers = papers
+        self.bin = bin
         let named = directory.appendingPathComponent("notes.json")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let linked = (try? FileManager.default.destinationOfSymbolicLink(atPath: named.path)) != nil
@@ -281,7 +282,6 @@ final class Library {
     }
 
     var notes: [Note] { dressed(shelf.notes) }
-    var deleted: [Note] { dressed(shelf.deleted) }
     var sites: [String: Site] { shelf.sites }
 
     private func index(_ id: Any?) throws -> Int {
@@ -349,84 +349,66 @@ final class Library {
         try change { shelf.notes[at].text = sent }
     }
 
-    private func untie() {
-        var highest: [String: Int] = [:]
-        let upwards = shelf.notes.indices.sorted { (shelf.notes[$0].z, shelf.notes[$0].createdAt) < (shelf.notes[$1].z, shelf.notes[$1].createdAt) }
-        for at in upwards {
-            guard let id = shelf.notes[at].group?.id else { continue }
-            if let below = highest[id], shelf.notes[at].z <= below { shelf.notes[at].z = below + 1 }
-            highest[id] = shelf.notes[at].z
+    private func free(_ name: String, in folder: URL) -> URL {
+        var spot = folder.appendingPathComponent("\(name).txt")
+        var number = 2
+        while FileManager.default.fileExists(atPath: spot.path) {
+            spot = folder.appendingPathComponent("\(name) \(number).txt")
+            number += 1
+        }
+        return spot
+    }
+
+    private func discard(_ going: [Note]) throws {
+        var name = "Margin - \(going.count) notes"
+        if going.count == 1 {
+            var first = String(going[0].text.split(whereSeparator: \.isWhitespace).joined(separator: " ").replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").prefix(40))
+            while first.utf8.count > 120 { first.removeLast() }
+            name = "Margin note - \(first)"
+        }
+        let staging = file.deletingLastPathComponent().appendingPathComponent("Trashed")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let spot = free(name, in: staging)
+        try going.map { "\($0.text)\n\n\($0.url)\n" }.joined(separator: "\n----\n\n").write(to: spot, atomically: true, encoding: .utf8)
+        do {
+            if let bin {
+                try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: spot, to: free(name, in: bin))
+            } else {
+                try FileManager.default.trashItem(at: spot, resultingItemURL: nil)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: spot)
+            throw error
         }
     }
 
-    private func sample(_ ids: [String]) -> [String] {
-        ids.count > 20 ? Array(ids.prefix(10) + ids.suffix(10)) : ids
-    }
-
-    private func trash(_ ids: [String]) -> Int {
+    private func trash(_ ids: [String]) throws -> Int {
         let leaving = Set(ids)
         let going = shelf.notes.filter { leaving.contains($0.id) }
-        let now = (Date().timeIntervalSince1970 * 1_000).rounded()
-        for note in going {
-            var gone = note
-            let others = members(of: note).map(\.id).filter { $0 != note.id }
-            gone.mates = sample(others.filter { !leaving.contains($0) }) + sample(others.filter { leaving.contains($0) })
-            gone.deletedAt = now
-            shelf.deleted.append(gone)
+        if going.isEmpty { return 0 }
+        do {
+            try discard(going)
+        } catch {
+            throw Refused(500, "Your notes could not be moved to the Trash, so nothing was deleted.")
         }
-        shelf.notes.removeAll { ids.contains($0.id) }
-        dissolve()
+        try change {
+            shelf.notes.removeAll { leaving.contains($0.id) }
+            dissolve()
+        }
+        onTrash(going.map(\.id))
         return going.count
     }
 
     func delete(id: Any?) throws {
         let at = try index(id)
-        try change { _ = trash([shelf.notes[at].id]) }
+        _ = try trash([shelf.notes[at].id])
     }
 
     @discardableResult
     func delete(ids: Any?) throws -> Int {
         guard let ids = ids as? [String] else { throw Refused(400, "Nothing was chosen.") }
-        return try change { trash(ids) }
-    }
-
-    @discardableResult
-    func restore(ids: Any?) throws -> Int {
-        guard let ids = ids as? [String] else { throw Refused(400, "Nothing was chosen.") }
-        return try change {
-            let chosen = Set(ids)
-            let back = shelf.deleted.filter { chosen.contains($0.id) }
-            shelf.deleted.removeAll { chosen.contains($0.id) }
-            for entry in back {
-                var note = entry
-                note.deletedAt = nil
-                note.mates = nil
-                if let group = note.group {
-                    let still = shelf.notes.filter { $0.group?.id == group.id }
-                    if let first = still.first {
-                        note.group = first.group
-                        note.scale = first.scale
-                        note.x = first.x
-                        note.y = first.y
-                        if still.contains(where: { $0.z == note.z }) { note.z = still.map(\.z).max()! + 1 }
-                        let beneath = Set(entry.mates ?? [])
-                        for at in shelf.notes.indices where shelf.notes[at].group == nil && beneath.contains(shelf.notes[at].id)
-                            && shelf.notes[at].x == first.x && shelf.notes[at].y == first.y {
-                            shelf.notes[at].group = first.group
-                        }
-                    } else if let mate = shelf.notes.firstIndex(where: { (entry.mates ?? []).contains($0.id) && $0.group == nil }) {
-                        shelf.notes[mate].group = group
-                        note.x = shelf.notes[mate].x
-                        note.y = shelf.notes[mate].y
-                    }
-                }
-                shelf.notes.append(note)
-            }
-            shelf.notes.sort { $0.createdAt < $1.createdAt }
-            dissolve()
-            untie()
-            return back.count
-        }
+        return try trash(ids)
     }
 
     private func expire() -> Bool {

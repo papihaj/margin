@@ -26,16 +26,13 @@ nav span { margin-left: 3px; color: var(--soft); font-weight: 400; }
 #sites i { width: 8px; height: 8px; border-radius: 50%; background: #c7c7cc; }
 #sites small { color: var(--soft); font-size: 11px; }
 
-#notes, #gone { display: flex; flex-wrap: wrap; gap: 36px; padding: 32px; filter: drop-shadow(0 0 1px #00000024) drop-shadow(0 6px 14px #00000014); }
+#notes { display: flex; flex-wrap: wrap; gap: 36px; padding: 32px; filter: drop-shadow(0 0 1px #00000024) drop-shadow(0 6px 14px #00000014); }
 #notes .words { cursor: text; }
 #notes .delete { opacity: 0; }
 #notes .paper:hover .delete, #notes .delete:focus-visible { opacity: 1; }
 #notes .paper.selected { outline: 2.5px solid var(--text); outline-offset: 5px; }
 
 .hint { margin: 4px 32px 0; color: var(--soft); }
-#gone figure { margin: 0; }
-#gone .paper { opacity: .65; }
-#gone figcaption { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 198px; margin-top: 14px; color: var(--soft); font-size: 12px; }
 
 .empty { padding: 90px 32px; text-align: center; }
 .empty strong { font-size: 15px; font-weight: 600; }

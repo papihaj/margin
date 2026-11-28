@@ -39,7 +39,8 @@ func installExtension() {
 
 func makeRoutes() throws -> Routes {
     let papers = try Papers(file: resources.appendingPathComponent("extension/types.js"))
-    let library = try Library(directory: dataFolder, papers: papers)
+    let bin = environment["MARGIN_TRASH"].map { URL(fileURLWithPath: $0) } ?? (environment["MARGIN_DATA"] != nil ? dataFolder.appendingPathComponent("Trash") : nil)
+    let library = try Library(directory: dataFolder, papers: papers, bin: bin)
     return Routes(library: library, resources: resources, extensionFolder: extensionFolder)
 }
 
@@ -66,6 +67,7 @@ final class NoteWindow {
     }
     private var sent = ""
     var compact = false { didSet { push() } }
+    var tossing = false { didSet { push() } }
     var factor: CGFloat = 1 { didSet { zoom() } }
 
     func zoom() { web?.pageZoom = Placement.scale * factor }
@@ -101,7 +103,7 @@ final class NoteWindow {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard ready, let web, let data = try? encoder.encode(notes) else { return }
-        let call = "window.show(\(String(decoding: data, as: UTF8.self)), \(compact))"
+        let call = "window.show(\(String(decoding: data, as: UTF8.self)), \(compact), \(tossing))"
         if call == sent { return }
         sent = call
         web.evaluateJavaScript(call, completionHandler: nil)
@@ -137,6 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var hostReady = false
     var waiting: [NoteWindow] = []
     var leaving: [NoteWindow] = []
+    var crumpled: Set<String> = []
+    var landed: [NSPoint] = []
     var restarts: [Date] = []
     var restarting = false
     var rebuilding = false
@@ -152,6 +156,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var compact: Bool {
         get { settings.bool(forKey: "compact") }
         set { settings.set(newValue, forKey: "compact") }
+    }
+    var tossing: Bool {
+        get { settings.object(forKey: "toss") as? Bool ?? !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        set { settings.set(newValue, forKey: "toss") }
     }
     var size: String {
         get { settings.string(forKey: "size").flatMap { AppDelegate.sizes[$0] == nil ? nil : $0 } ?? "medium" }
@@ -194,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         installKeyMenus()
         registerHotKey()
         library.onChange = { [weak self] in self?.applySoon() }
+        library.onTrash = { [weak self] ids in self?.toss(ids) }
         var lastSeen = Date.distantPast
         routes.onBrowser = { [weak self] in
             if Date().timeIntervalSince(lastSeen) < 2 { return }
@@ -210,6 +219,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         }
         print("Margin ready on \(address)")
         fflush(stdout)
+    }
+
+    func toss(_ ids: [String]) {
+        for id in ids where crumpled.remove(id) != nil {
+            guard let frame = windows.first(where: { $0.ids.contains(id) && $0.panel.isVisible })?.panel.frame else { continue }
+            let k = frame.width / 234
+            Flight.start(from: NSPoint(x: frame.minX + 117 * k, y: frame.maxY - 119 * k), diameter: 62 * k, sound: testFolder == nil) { [weak self] in self?.landed.append($0) }
+        }
     }
 
     func startHost() {
@@ -285,6 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     func makeWindow(key: String, frame: NSRect) -> NoteWindow {
         let window = NoteWindow(key: key, frame: frame, onTop: onTop)
         window.compact = compact
+        window.tossing = tossing
         window.factor = frame.width / Placement.size.width
         requestView(for: window)
         return window
@@ -386,6 +404,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let from = NSEvent.mouseLocation
         let right = corner.hasSuffix("r")
         let bottom = corner.hasPrefix("b")
+        let held = Placement.paper(in: start)
+        let screen = Placement.screen(holding: NSPoint(x: start.midX, y: start.midY))
+        func frame(_ factor: CGFloat) -> NSRect {
+            let size = Placement.size(by: factor)
+            let edge = Placement.edge(of: size)
+            return NSRect(x: right ? held.minX - edge.left : held.maxX + edge.right - size.width, y: bottom ? held.maxY + edge.top - size.height : held.minY - edge.bottom, width: size.width, height: size.height)
+        }
         dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             guard let self, self.dragged === window else { return timer.invalidate() }
             if NSEvent.pressedMouseButtons & 1 == 1 {
@@ -393,9 +418,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
                 let across = (at.x - from.x) * (right ? 1 : -1)
                 let down = (from.y - at.y) * (bottom ? 1 : -1)
                 let ratio = 1 + (across / start.width + down / start.height) / 2
-                window.factor = CGFloat(Library.sized(Double(was * ratio)))
-                let size = Placement.size(by: window.factor)
-                window.panel.setFrame(NSRect(x: right ? start.minX : start.maxX - size.width, y: bottom ? start.maxY - size.height : start.minY, width: size.width, height: size.height), display: true)
+                var factor = CGFloat(Library.sized(Double(was * ratio)))
+                while factor > was && Placement.fit(frame(factor), on: screen) != frame(factor) { factor = max(was, factor - 0.01) }
+                window.factor = factor
+                window.panel.setFrame(frame(factor), display: true)
                 return
             }
             timer.invalidate()
@@ -501,8 +527,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         setHidden(false)
         let screen = Placement.screen(holding: NSEvent.mouseLocation)
         var taken: [NSRect] = []
-        for window in windows {
-            let spot = Placement.free(avoiding: taken, on: screen)
+        for window in windows.sorted(by: { $0.factor > $1.factor }) {
+            let spot = Placement.free(avoiding: taken, on: screen, by: window.factor)
             taken.append(spot)
             try? library.place(ids: window.ids, x: Double(spot.minX), y: Double(spot.maxY), onto: nil)
         }
@@ -541,7 +567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "toss": tossing, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -553,6 +579,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "compact":
             compact = value as? Bool ?? false
             windows.forEach { $0.compact = compact }
+        case "toss":
+            tossing = value as? Bool ?? true
+            windows.forEach { $0.tossing = tossing }
         case "size":
             guard let next = value as? String, AppDelegate.sizes[next] != nil else { return }
             size = next
@@ -620,6 +649,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         if body["cmd"] as? String == "drag" {
             guard let window = windows.first(where: { $0.web === message.webView }) else { return }
             return startDrag(window, id: body["id"] as? String ?? "", whole: body["whole"] as? Bool ?? false)
+        }
+        if body["cmd"] as? String == "crumpled" {
+            if windows.contains(where: { $0.web === message.webView }) { crumpled.insert(body["id"] as? String ?? "") }
+            return
         }
         if body["cmd"] as? String == "resize" {
             guard let window = windows.first(where: { $0.web === message.webView }) else { return }
@@ -691,6 +724,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
                  "process": window.web?.value(forKey: "_webProcessIdentifier") as? Int32 ?? 0,
                  "frame": [window.panel.frame.minX, window.panel.frame.minY, window.panel.frame.width, window.panel.frame.height]] as [String: Any]
             },
+            "landed": landed.map { [$0.x, $0.y] },
             "screen": NSScreen.screens.map { [$0.visibleFrame.minX, $0.visibleFrame.minY, $0.visibleFrame.width, $0.visibleFrame.height] },
             "hidden": hidden, "size": size, "onTop": onTop, "open": allNotes.isOpen,
         ]

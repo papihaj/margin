@@ -37,9 +37,8 @@ run Margin at a time, and a browser in another account would save to that one.
 
 ## How long it is kept
 
-A note stays until you delete it. A deleted note is kept for 24 hours so you can
-restore it, then removed. If the app is not running then, it is removed the next
-time it starts.
+A note stays until you delete it. A deleted note is saved as a small text file in
+your Mac's Trash, with its link, and stays there until you empty the Trash.
 
 To remove everything, quit Margin, remove the extension from your browser, delete
 the app, delete the `Margin Extension` folder in your home folder, and delete

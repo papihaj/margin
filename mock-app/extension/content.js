@@ -107,7 +107,7 @@ if (!window.__learn?.alive()) {
     const cut = shorten(keepLines(chosen?.toString()));
     if (cut.highlight) return { ...base, ...cut };
     if (document.contentType === "application/pdf") return { ...base, pickable: true, reason: "To save from a PDF, right-click your highlight and choose Save as sticky note." };
-    return field?.tagName === "IFRAME" ? { ...base, pickable: true, reason: "Margin can't read text inside an embedded frame yet." } : base;
+    return base;
   }
 
   const SHELL = "all:initial!important;display:block!important;visibility:visible!important;position:fixed!important;direction:ltr!important;" +
@@ -146,7 +146,7 @@ if (!window.__learn?.alive()) {
       .note{all:initial;position:fixed;filter:drop-shadow(0 3px 3px rgba(0,0,0,.22)) drop-shadow(0 12px 14px rgba(0,0,0,.28));pointer-events:auto;animation:rise .3s cubic-bezier(.2,.9,.3,1.3);rotate:-1.5deg}
       .note:focus{outline:0}
       .note .shut{position:absolute;top:3px;right:3px;width:20px;height:20px;padding:0;border:0;border-radius:10px;background:transparent;color:#4b4536;font:11px/20px ${FONT};cursor:pointer}
-      .note .style-paperclip~.shut{top:32px}
+      .note .style-paperclip~.shut{top:6px;right:28px}
       .note div.words[contenteditable]{cursor:text}
       @keyframes rise{from{transform:translateY(24px) rotate(3deg);opacity:0}}
       @keyframes in{from{transform:translateX(30px);opacity:0}}
@@ -346,7 +346,7 @@ if (!window.__learn?.alive()) {
   const finish = () => { if (open?.finish && open.card.isConnected) open.finish(); };
   watch(window, "pointerdown", (event) => { if (event.isTrusted && event.button === 0 && event.target !== shadow?.host) finish(); });
   watch(window, "blur", (event) => {
-    if (event.target === window) setTimeout(() => { if (document.activeElement?.tagName === "IFRAME") finish(); });
+    if (event.target === window) setTimeout(() => { if (document.activeElement?.matches("iframe:hover")) finish(); });
   });
 
   watch(window, "keydown", (event) => {
