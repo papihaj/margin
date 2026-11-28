@@ -100,6 +100,18 @@ test("saves a highlight with the page's address, title and colour", async () => 
   assert.equal(note.look.accent, "#e8590c");
 });
 
+test("the shortcut saves words highlighted inside an embedded frame", async () => {
+  await go("/framed");
+  const frame = page.frames()[1];
+  await frame.locator("p").click();
+  await frame.evaluate(() => getSelection().selectAllChildren(document.querySelector("p")));
+  await press();
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "inside" && n.url === `${origin}/framed`));
+  await api.call("/api/notes/delete", { id: (await notes()).find((n) => n.text === "inside").id });
+  await go("/warm");
+});
+
 test("saving the same words again does not make a copy", async () => {
   await choose("p");
   await press();

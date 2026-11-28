@@ -154,12 +154,28 @@ async function keptDraft(url) {
   return key && all[key].text;
 }
 
+function frameSelection() {
+  if (window === top || !document.hasFocus()) return "";
+  let field = document.activeElement;
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+  if (field?.type === "password") return "";
+  const boxed = typeof field?.selectionStart === "number" ? field.value.slice(field.selectionStart, field.selectionEnd) : "";
+  const text = boxed || String(getSelection());
+  return /^\u2022+$/.test(text.trim()) ? "" : text;
+}
+
+async function inFrames(tabId) {
+  const frames = await ext.scripting.executeScript({ target: { tabId, allFrames: true }, func: frameSelection, injectImmediately: true }).catch(() => []);
+  return frames.map((frame) => frame.result).find((text) => text?.trim());
+}
+
 async function save(tab, picked, framed) {
   const wanted = stillWanted(tab.id);
   let found = await inPage(tab, { type: "selection" });
+  if (!picked?.trim() && found && !found.highlight && !found.reason) picked = await inFrames(tab.id);
   const open = framed || !found || (!found.highlight && (!found.reason || found.pickable));
   if (picked?.trim() && open && /^https?:/i.test(tab.url ?? "")) {
-    found = { url: tab.url, title: tab.title ?? "", ...firstPart(dedent(picked)) };
+    found = { url: tab.url, title: tab.title ?? "", look: found?.look, ...firstPart(dedent(picked)) };
   }
   if (!found) return;
   if (!found.highlight && found.reason) return toast(tab, found.reason, "warn");
