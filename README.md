@@ -8,8 +8,9 @@ I made Margin because I always have a lot of browser tabs open. It lets me save
 notes from different tabs while I'm trying to understand a topic or writing a
 research article.
 
-- **Save a highlight:** highlight text on a web page and press ⌥ S. It becomes a
-  sticky note on your screen, with a link back to the page.
+- **Save a highlight:** hold ⌘ while you highlight text on a web page. Edit the
+  note if you like, then press Return or click elsewhere. It moves to your
+  screen, with a link back to the page.
 - **A different note for every website:** each website gets its own look, so you
   remember where an idea came from.
 - **Arrange them:** put your notes wherever you like, and stack them into groups.
@@ -56,18 +57,20 @@ love to bring it to the Chrome Web Store, so you can add it in one click.
    your home folder.
 5. Click the puzzle-piece button near the address bar, then the pin beside
    **Margin**.
-6. Open any article, highlight a sentence and press ⌥ S. Your first note appears.
+6. Open any article, hold ⌘ while you highlight a sentence, and press Return.
+   Your first note appears on your screen.
 
 Keep the **Margin Extension** folder where it is, because your browser uses it.
 
 ## How to use it
 
-⌥ is the Option key and ⌃ is the Control key.
+⌘ is the Command key, ⌥ is the Option key and ⌃ is the Control key.
 
 | To do this | Do this |
 |---|---|
-| Save a highlight | Highlight text and press ⌥ S |
-| Write your own note | Press ⌥ S with nothing highlighted, type, then press Return |
+| Save a highlight | Hold ⌘ while you highlight text, edit if you like, then press Return or click elsewhere |
+| Throw a note away before saving | Press Escape |
+| Write your own note | Press ⌥ M with nothing highlighted, type, then press Return or click elsewhere |
 | Group notes | Drop one right on top of another |
 | Hide or show your notes | Press ⌃ ⌥ L |
 | See all your notes | Press ⌃ ⌥ N |
