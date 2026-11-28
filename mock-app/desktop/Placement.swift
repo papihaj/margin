@@ -1,9 +1,10 @@
 import AppKit
 
 enum Placement {
-    static let size = NSSize(width: 234, height: 238)
-    static let stacking: CGFloat = 30
-    static let edge = NSEdgeInsets(top: 20, left: 18, bottom: 20, right: 18)
+    static var scale: CGFloat = 1
+    static var size: NSSize { NSSize(width: (234 * scale).rounded(), height: (238 * scale).rounded()) }
+    static var edge: NSEdgeInsets { NSEdgeInsets(top: (20 * scale).rounded(), left: (18 * scale).rounded(), bottom: (20 * scale).rounded(), right: (18 * scale).rounded()) }
+    static var stacking: CGFloat { 30 * scale }
 
     static func paper(in frame: NSRect) -> NSRect {
         NSRect(x: frame.minX + edge.left, y: frame.minY + edge.bottom, width: frame.width - edge.left - edge.right, height: frame.height - edge.top - edge.bottom)
@@ -20,8 +21,8 @@ enum Placement {
     static func fit(_ frame: NSRect, on screen: NSScreen) -> NSRect {
         let area = screen.visibleFrame
         var fitted = frame
-        fitted.origin.x = min(max(frame.minX, area.minX - edge.left), area.maxX - frame.width + edge.right)
-        fitted.origin.y = min(max(frame.minY, area.minY - edge.bottom), area.maxY - frame.height + edge.top)
+        fitted.origin.x = min(max(frame.minX, area.minX - edge.left), area.maxX - frame.width + edge.right).rounded()
+        fitted.origin.y = min(max(frame.minY, area.minY - edge.bottom), area.maxY - frame.height + edge.top).rounded()
         return fitted
     }
 

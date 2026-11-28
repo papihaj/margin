@@ -1,6 +1,6 @@
 const ext = globalThis.browser ?? chrome;
 const SERVICE = "http://127.0.0.1:4777";
-const OFFLINE = "Margin isn't running. Start it with ./start.sh";
+const OFFLINE = "Margin isn't running. Open the Margin app.";
 const STUCK = "Margin isn't answering. Try again in a moment.";
 const SOON = 5_000;
 
@@ -8,7 +8,7 @@ async function api(path, body, patience = 75_000) {
   let response;
   try {
     response = await fetch(SERVICE + path, {
-      headers: { "x-learn": "1" },
+      headers: { "x-learn": "1", "x-learn-from": "extension" },
       ...(body && { method: "POST", body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(patience),
     });

@@ -13,6 +13,7 @@
   <nav aria-label="Sections">
     <button type="button" data-tab="notes" aria-pressed="true">Notes <span id="count"></span></button>
     <button type="button" data-tab="deleted" aria-pressed="false">Deleted <span id="gone-count"></span></button>
+    <button type="button" data-tab="setup" aria-pressed="false">Setup</button>
     <button type="button" data-tab="settings" aria-pressed="false">Settings</button>
   </nav>
 </header>
@@ -23,6 +24,14 @@
     <button id="all" type="button" class="pill" title="⌘A">Select all</button>
   </div>
   <div id="sites" aria-label="Websites"></div>
+  <div id="style" hidden>
+    <div class="line">
+      <span class="label">Colour</span>
+      <div id="colours"></div>
+      <button id="papers-toggle" type="button" class="pill" aria-expanded="false">Change paper</button>
+    </div>
+    <div id="papers" hidden></div>
+  </div>
   <main id="notes"></main>
   <div id="none" class="empty" hidden><strong></strong><p></p></div>
 </section>
@@ -33,26 +42,58 @@
   <div id="no-gone" class="empty"><strong>Nothing deleted</strong></div>
 </section>
 
+<section id="tab-setup" hidden>
+  <div class="settings">
+    <h2>Your browser</h2>
+    <div class="row">
+      <div><h3 id="connected">Not connected yet</h3><p id="connected-help">Add the Margin extension once, in Chrome, Ardia, Edge or Brave.</p></div>
+      <span id="dot" aria-hidden="true"></span>
+    </div>
+    <ol class="steps">
+      <li><strong>Open your browser's extensions page.</strong> Type <code>chrome://extensions</code> in the address bar and press Return.</li>
+      <li><strong>Turn on Developer mode</strong> if you see that switch, usually at the top right.</li>
+      <li><strong>Drag the Margin Extension folder onto that page.</strong> You can also click Load unpacked and choose the folder. It is in your home folder.
+        <button id="folder" type="button" class="pill native">Show the folder</button></li>
+      <li><strong>Pin Margin</strong> from the puzzle-piece menu, so its button is easy to reach.</li>
+      <li><strong>Try it.</strong> Open <a id="demo" href="/demo" target="_blank" rel="noreferrer">the practice page</a>, highlight a sentence and press <kbd>⌥S</kbd>.</li>
+    </ol>
+  </div>
+</section>
+
 <section id="tab-settings" hidden>
   <div class="settings">
-    <h2>Saving</h2>
-    <div class="row"><div><h3>Save a highlight <kbd>⌥S</kbd></h3><p>Highlight text in your browser and press the keys. The note appears beside your cursor.</p></div></div>
-    <div class="row"><div><h3>Write your own note <kbd>⌥S</kbd></h3><p>Press the keys with nothing highlighted, type, then press Enter.</p></div></div>
-    <div class="row"><div><h3>Save with a button</h3><p>Turn Margin on for a tab, highlight text, then click Save note.</p></div></div>
-
-    <h2>Desktop</h2>
-    <div class="row">
+    <h2 class="native">Your notes</h2>
+    <div class="row native">
+      <div><h3>Note size</h3><p>How big notes are on your screen.</p></div>
+      <div id="size" class="segments" role="group" aria-label="Note size">
+        <button type="button" data-size="small">Small</button>
+        <button type="button" data-size="medium">Medium</button>
+        <button type="button" data-size="large">Large</button>
+      </div>
+    </div>
+    <div class="row native">
       <div><h3>Show notes on screen <kbd>⌃⌥L</kbd></h3><p>Hide them when you need the room.</p></div>
-      <button id="shown" type="button" class="switch native" role="switch" aria-checked="true" aria-label="Show notes on screen"></button>
+      <button id="shown" type="button" class="switch" data-set="shown" role="switch" aria-checked="true" aria-label="Show notes on screen"></button>
     </div>
-    <div class="row"><div><h3>Group notes</h3><p>Drop one note right on top of another. Drag to move the group. Hold <kbd>⌥</kbd> and drag to take the top note out.</p></div></div>
-    <div class="row">
+    <div class="row native">
+      <div><h3>Keep notes above other windows</h3><p>Turn off to let other windows cover them.</p></div>
+      <button id="onTop" type="button" class="switch" data-set="onTop" role="switch" aria-checked="true" aria-label="Keep notes above other windows"></button>
+    </div>
+    <div class="row native">
       <div><h3>Gather notes</h3><p>Line every note up on the screen your pointer is on.</p></div>
-      <button id="gather" type="button" class="pill native">Gather</button>
+      <button id="gather" type="button" class="pill">Gather</button>
     </div>
 
-    <h2>General</h2>
+    <h2>Keys</h2>
+    <div class="row"><div><h3>Save a highlight <kbd>⌥S</kbd></h3><p>In your browser. With nothing highlighted, you write your own note.</p></div></div>
     <div class="row"><div><h3>Open this window <kbd>⌃⌥N</kbd></h3><p>Also in the note icon in your menu bar.</p></div></div>
+    <div class="row"><div><h3>Group notes</h3><p>Drop one note right on top of another. Hold <kbd>⌥</kbd> and drag to take the top note out.</p></div></div>
+
+    <h2 class="native">General</h2>
+    <div class="row native">
+      <div><h3>Open Margin when you log in</h3><p>So your notes are there when you start your Mac.</p></div>
+      <button id="login" type="button" class="switch" data-set="login" role="switch" aria-checked="false" aria-label="Open Margin when you log in"></button>
+    </div>
     <div class="row native"><div><h3>Quit Margin</h3><p>Your notes are kept for next time.</p></div><button id="quit" type="button" class="pill">Quit</button></div>
   </div>
 </section>

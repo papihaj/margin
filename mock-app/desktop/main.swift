@@ -1,15 +1,47 @@
 import AppKit
 import Carbon.HIToolbox
+import ServiceManagement
 import WebKit
 
-let port = ProcessInfo.processInfo.environment["LEARN_PORT"] ?? "4777"
-let service = "http://127.0.0.1:\(port)"
+let environment = ProcessInfo.processInfo.environment
+let resources = Bundle.main.resourceURL!
+let wantedPort = UInt16(environment["MARGIN_PORT"] ?? "") ?? 4777
+let dataFolder = environment["MARGIN_DATA"].map { URL(fileURLWithPath: $0) }
+    ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Margin")
+let extensionFolder = environment["MARGIN_EXTENSION_DIR"].map { URL(fileURLWithPath: $0) }
+    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Margin Extension")
+let testFolder = environment["MARGIN_TEST_DIR"].map { URL(fileURLWithPath: $0) }
 
-typealias Note = [String: Any]
+func installExtension() {
+    let files = FileManager.default
+    let bundled = resources.appendingPathComponent("extension")
+    if (try? files.destinationOfSymbolicLink(atPath: extensionFolder.path)) != nil { return }
+    if files.fileExists(atPath: extensionFolder.path) {
+        guard let inside = try? files.contentsOfDirectory(atPath: extensionFolder.path) else { return }
+        let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
+            .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        if manifest?["name"] as? String != "Margin" && inside.contains(where: { $0 != ".DS_Store" }) { return }
+    }
+    guard let names = try? files.subpathsOfDirectory(atPath: bundled.path) else { return }
+    try? files.createDirectory(at: extensionFolder, withIntermediateDirectories: true)
+    for name in names.sorted() {
+        let from = bundled.appendingPathComponent(name)
+        let to = extensionFolder.appendingPathComponent(name)
+        var isFolder: ObjCBool = false
+        _ = files.fileExists(atPath: from.path, isDirectory: &isFolder)
+        if isFolder.boolValue {
+            try? files.createDirectory(at: to, withIntermediateDirectories: true)
+        } else if let data = try? Data(contentsOf: from), data != (try? Data(contentsOf: to)) {
+            try? data.write(to: to, options: .atomic)
+        }
+    }
+}
 
-func noteID(_ note: Note) -> String { note["id"] as? String ?? "" }
-func pileKey(_ note: Note) -> String { (note["group"] as? Note)?["id"] as? String ?? noteID(note) }
-func number(_ note: Note, _ name: String) -> Double? { (note[name] as? NSNumber)?.doubleValue }
+func makeRoutes() throws -> Routes {
+    let papers = try Papers(file: resources.appendingPathComponent("extension/types.js"))
+    let library = try Library(directory: dataFolder, papers: papers)
+    return Routes(library: library, resources: resources, extensionFolder: extensionFolder)
+}
 
 final class NotePanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -28,10 +60,8 @@ final class NoteWindow {
     var ready = false { didSet { push() } }
     private var sent = ""
 
-    var ids: [String] { notes.map(noteID) }
-    var topID: String {
-        notes.max { (number($0, "z") ?? 0, number($0, "createdAt") ?? 0) < (number($1, "z") ?? 0, number($1, "createdAt") ?? 0) }.map(noteID) ?? ""
-    }
+    var ids: [String] { notes.map(\.id) }
+    var topID: String { notes.max { ($0.z, $0.createdAt) < ($1.z, $1.createdAt) }?.id ?? "" }
 
     init(key: String, frame: NSRect, owner: AppDelegate) {
         self.key = key
@@ -41,20 +71,24 @@ final class NoteWindow {
         web = FirstClickWebView(frame: NSRect(origin: .zero, size: Placement.size), configuration: configuration)
         web.navigationDelegate = owner
         web.setValue(false, forKey: "drawsBackground")
+        web.pageZoom = Placement.scale
         panel = NotePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .floating
+        panel.level = owner.onTop ? .floating : .normal
         panel.appearance = NSAppearance(named: .aqua)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.collectionBehavior = owner.onTop ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary] : [.canJoinAllSpaces, .stationary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.contentView = web
-        load()
+        load(owner)
     }
 
-    func load() { web.load(URLRequest(url: URL(string: "\(service)/note")!, cachePolicy: .reloadIgnoringLocalCacheData)) }
+    func load(_ owner: AppDelegate) {
+        sent = ""
+        web.load(URLRequest(url: URL(string: "\(owner.address)/note")!, cachePolicy: .reloadIgnoringLocalCacheData))
+    }
 
     func show(_ next: [Note]) {
         notes = next
@@ -62,7 +96,9 @@ final class NoteWindow {
     }
 
     private func push() {
-        guard ready, let data = try? JSONSerialization.data(withJSONObject: notes, options: [.sortedKeys]) else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard ready, let data = try? encoder.encode(notes) else { return }
         let json = String(decoding: data, as: UTF8.self)
         if json == sent { return }
         sent = json
@@ -73,6 +109,443 @@ final class NoteWindow {
         web.configuration.userContentController.removeScriptMessageHandler(forName: "learn")
         panel.orderOut(nil)
         panel.close()
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+    static let sizes: [String: CGFloat] = ["small": 0.85, "medium": 1, "large": 1.2]
+    let settings = UserDefaults(suiteName: environment["MARGIN_SETTINGS"] ?? "local.margin.settings")!
+    var routes: Routes!
+    var server: Server!
+    var library: Library { routes.library }
+    var address: String { "http://127.0.0.1:\(server.port)" }
+    var windows: [NoteWindow] = []
+    var status: NSStatusItem!
+    var hotKey: EventHotKeyRef?
+    var allKey: EventHotKeyRef?
+    var dragged: NoteWindow?
+    var dragOffset = NSPoint.zero
+    var dragTimer: Timer?
+    var purging: Timer?
+    var applying = false
+    var signals: [DispatchSourceSignal] = []
+    let allNotes = AllNotesWindow()
+
+    var hidden: Bool {
+        get { settings.bool(forKey: "hidden") }
+        set { settings.set(newValue, forKey: "hidden") }
+    }
+    var onTop: Bool {
+        get { settings.object(forKey: "onTop") as? Bool ?? true }
+        set { settings.set(newValue, forKey: "onTop") }
+    }
+    var size: String {
+        get { settings.string(forKey: "size").flatMap { AppDelegate.sizes[$0] == nil ? nil : $0 } ?? "medium" }
+        set { settings.set(newValue, forKey: "size") }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        do {
+            routes = try makeRoutes()
+        } catch {
+            return fail("Margin can't open your notes.", (error as? Refused)?.message ?? error.localizedDescription)
+        }
+        Placement.scale = AppDelegate.sizes[size]!
+        server = Server(routes: routes)
+        server.start(port: wantedPort) { ready in
+            guard ready else { return self.fail("Margin is already running.", "If you can't find it, restart your Mac and open Margin again.") }
+            self.begin()
+        }
+    }
+
+    func fail(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+        NSApp.terminate(nil)
+    }
+
+    func begin() {
+        installExtension()
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.button?.image = stickyNoteIcon()
+        status.button?.toolTip = "Margin"
+        let menu = NSMenu()
+        menu.delegate = self
+        fill(menu)
+        status.menu = menu
+        installKeyMenus()
+        registerHotKey()
+        library.onChange = { [weak self] in self?.applySoon() }
+        var lastSeen = Date.distantPast
+        routes.onBrowser = { [weak self] in
+            if Date().timeIntervalSince(lastSeen) < 2 { return }
+            lastSeen = Date()
+            DispatchQueue.main.async { self?.report() }
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(applySoon), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        purging = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.library.purge() }
+        watchForTests()
+        apply()
+        if !settings.bool(forKey: "welcomed") {
+            settings.set(true, forKey: "welcomed")
+            allNotes.open(owner: self, section: "setup")
+        }
+        print("Margin ready on \(address)")
+        fflush(stdout)
+    }
+
+    @objc func applySoon() {
+        if applying { return }
+        applying = true
+        DispatchQueue.main.async {
+            self.applying = false
+            self.apply()
+        }
+    }
+
+    func apply() {
+        guard dragged == nil, !NSScreen.screens.isEmpty else { return }
+        let notes = library.notes
+        var order: [String] = []
+        var piles: [String: [Note]] = [:]
+        for note in notes {
+            let key = note.group?.id ?? note.id
+            if piles[key] == nil { order.append(key) }
+            piles[key, default: []].append(note)
+        }
+        func saved(_ key: String) -> NSRect? {
+            guard let first = piles[key]?.first, let x = first.x, let y = first.y else { return nil }
+            let frame = Placement.frame(x: x, y: y)
+            return Placement.fit(frame, on: Placement.screen(holding: NSPoint(x: frame.midX, y: frame.midY)))
+        }
+
+        var spare = windows
+        var matched: [String: NoteWindow] = [:]
+        for key in order {
+            if let at = spare.firstIndex(where: { $0.key == key }) { matched[key] = spare.remove(at: at) }
+        }
+        for key in order where matched[key] == nil {
+            let ids = Set((piles[key] ?? []).map(\.id))
+            let near = spare.indices.filter { !ids.isDisjoint(with: spare[$0].ids) }
+            if let at = near.first(where: { spare[$0].panel.frame == saved(key) }) ?? near.first { matched[key] = spare.remove(at: at) }
+        }
+        spare.forEach { $0.close() }
+
+        var next: [NoteWindow] = []
+        var unplaced: [(ids: [String], frame: NSRect)] = []
+        for key in order {
+            let pile = piles[key] ?? []
+            var frame = saved(key)
+            let fresh = frame == nil
+            if fresh {
+                let spot = Placement.near(NSEvent.mouseLocation, step: unplaced.count)
+                unplaced.append((pile.map(\.id), spot))
+                frame = spot
+            }
+            let window = matched[key] ?? NoteWindow(key: key, frame: frame!, owner: self)
+            window.key = key
+            if window.panel.frame != frame! { window.panel.setFrame(frame!, display: true) }
+            window.show(pile)
+            if fresh || (!hidden && !window.panel.isVisible) { window.panel.orderFrontRegardless() }
+            next.append(window)
+        }
+        windows = next
+        for item in unplaced {
+            try? library.place(ids: item.ids, x: Double(item.frame.minX), y: Double(item.frame.maxY), onto: nil)
+        }
+    }
+
+    func pickUp(_ window: NoteWindow, id: String, whole: Bool) {
+        if !whole && window.notes.count > 1, var top = window.notes.first(where: { $0.id == id }) {
+            let rest = NoteWindow(key: window.key, frame: window.panel.frame, owner: self)
+            rest.show(window.notes.filter { $0.id != id })
+            windows.append(rest)
+            if !hidden { rest.panel.orderFrontRegardless() }
+            top.group = nil
+            window.key = id
+            window.show([top])
+        }
+        dragged = window
+        window.panel.orderFrontRegardless()
+    }
+
+    func startDrag(_ window: NoteWindow, id: String, whole: Bool) {
+        guard dragged == nil, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+        pickUp(window, id: id, whole: whole)
+        let at = NSEvent.mouseLocation
+        dragOffset = NSPoint(x: at.x - window.panel.frame.minX, y: at.y - window.panel.frame.minY)
+        dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.followDrag() }
+        RunLoop.main.add(dragTimer!, forMode: .common)
+    }
+
+    func followDrag() {
+        guard let window = dragged, !NSScreen.screens.isEmpty else { return }
+        let at = NSEvent.mouseLocation
+        if NSEvent.pressedMouseButtons & 1 == 1 {
+            window.panel.setFrameOrigin(NSPoint(x: at.x - dragOffset.x, y: at.y - dragOffset.y))
+            return
+        }
+        dragTimer?.invalidate()
+        drop(window, on: Placement.screen(holding: at))
+    }
+
+    func drop(_ window: NoteWindow, on screen: NSScreen) {
+        let frame = Placement.fit(window.panel.frame, on: screen)
+        window.panel.setFrame(frame, display: true)
+        let paper = Placement.paper(in: frame)
+        func gap(_ other: NoteWindow) -> CGFloat {
+            let under = Placement.paper(in: other.panel.frame)
+            return max(abs(under.minX - paper.minX), abs(under.minY - paper.minY))
+        }
+        let target = windows.filter { $0 !== window && $0.panel.isVisible }.min { gap($0) < gap($1) }
+        let onto = target.flatMap { gap($0) <= Placement.stacking ? $0 : nil }
+        let place = onto?.panel.frame ?? frame
+        dragged = nil
+        do {
+            try library.place(ids: window.ids, x: Double(place.minX), y: Double(place.maxY), onto: onto?.topID)
+        } catch {
+            applySoon()
+        }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
+
+    func fill(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func add(_ title: String, _ action: Selector, key: String = "", with modifiers: NSEvent.ModifierFlags = [.command]) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            item.target = self
+        }
+        add("Open Margin", #selector(openAll), key: "n", with: [.control, .option])
+        add(hidden ? "Show notes" : "Hide notes", #selector(toggle), key: "l", with: [.control, .option])
+        add("Gather notes on this screen", #selector(gather))
+        add("Set up your browser…", #selector(openSetup), key: "")
+        menu.addItem(.separator())
+        add("Quit Margin", #selector(quit), key: "q")
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if server != nil { openAll() }
+        return false
+    }
+
+    @objc func quit() { NSApp.terminate(nil) }
+    @objc func toggle() { setHidden(!hidden) }
+    @objc func openAll() { allNotes.open(owner: self) }
+    @objc func openSetup() { allNotes.open(owner: self, section: "setup") }
+
+    @objc func gather() {
+        guard !NSScreen.screens.isEmpty else { return }
+        setHidden(false)
+        let screen = Placement.screen(holding: NSEvent.mouseLocation)
+        var taken: [NSRect] = []
+        for window in windows {
+            let spot = Placement.free(avoiding: taken, on: screen)
+            taken.append(spot)
+            try? library.place(ids: window.ids, x: Double(spot.minX), y: Double(spot.maxY), onto: nil)
+        }
+    }
+
+    func setHidden(_ hide: Bool) {
+        hidden = hide
+        for window in windows {
+            if hide { window.panel.orderOut(nil) } else { window.panel.orderFrontRegardless() }
+        }
+        report()
+    }
+
+    func redraw() {
+        Placement.scale = AppDelegate.sizes[size]!
+        windows.forEach { $0.close() }
+        windows = []
+        apply()
+    }
+
+    var opensAtLogin: Bool { testFolder == nil && SMAppService.mainApp.status == .enabled }
+
+    func report() {
+        let connected = routes.browserSeen != nil
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "login": opensAtLogin, "connected": connected, "extensionFolder": extensionFolder.path])
+    }
+
+    func change(_ name: String, to value: Any?) {
+        switch name {
+        case "shown": setHidden(!(value as? Bool ?? true))
+        case "onTop":
+            onTop = value as? Bool ?? true
+            redraw()
+        case "size":
+            guard let next = value as? String, AppDelegate.sizes[next] != nil else { return }
+            size = next
+            redraw()
+        case "login":
+            if testFolder != nil { break }
+            do {
+                if value as? Bool ?? false { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "Your Mac didn't allow that."
+                alert.informativeText = "Move Margin to your Applications folder, or add it in System Settings under General, then Login Items."
+                alert.runModal()
+            }
+        default: break
+        }
+        report()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        windows.first { $0.web === webView }?.ready = true
+        if webView === allNotes.web { report() }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.windows.first { $0.web === webView }?.load(self) }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard let window = windows.first(where: { $0.web === webView }) else { return }
+        window.ready = false
+        window.load(self)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated, let link = action.request.url, link.scheme == "http" || link.scheme == "https" {
+            NSWorkspace.shared.open(link)
+            decisionHandler(.cancel)
+            return
+        }
+        let url = action.request.url
+        decisionHandler((url?.host == "127.0.0.1" && url?.port == Int(server.port)) || url?.scheme == "about" ? .allow : .cancel)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        if body["cmd"] as? String == "drag" {
+            guard let window = windows.first(where: { $0.web === message.webView }) else { return }
+            return startDrag(window, id: body["id"] as? String ?? "", whole: body["whole"] as? Bool ?? false)
+        }
+        guard message.webView === allNotes.web else { return }
+        switch body["cmd"] as? String {
+        case "state": report()
+        case "set": change(body["name"] as? String ?? "", to: body["value"])
+        case "gather": gather()
+        case "demo": NSWorkspace.shared.open(URL(string: "\(address)/demo")!)
+        case "extension": NSWorkspace.shared.activateFileViewerSelecting([extensionFolder])
+        case "quit": quit()
+        default: break
+        }
+    }
+
+    func installKeyMenus() {
+        let main = NSMenu()
+        func submenu(_ title: String, _ entries: [(String, Selector, String)]) {
+            let item = NSMenuItem()
+            let menu = NSMenu(title: title)
+            for (name, action, key) in entries { menu.addItem(withTitle: name, action: action, keyEquivalent: key) }
+            item.submenu = menu
+            main.addItem(item)
+        }
+        submenu("Margin", [("Quit Margin", #selector(NSApplication.terminate(_:)), "q")])
+        submenu("Edit", [
+            ("Undo", Selector(("undo:")), "z"),
+            ("Cut", #selector(NSText.cut(_:)), "x"),
+            ("Copy", #selector(NSText.copy(_:)), "c"),
+            ("Paste", #selector(NSText.paste(_:)), "v"),
+            ("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        submenu("Window", [("Close", #selector(NSWindow.performClose(_:)), "w")])
+        NSApp.mainMenu = main
+    }
+
+    func registerHotKey() {
+        if testFolder != nil { return }
+        var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+            let delegate = Unmanaged<AppDelegate>.fromOpaque(context!).takeUnretainedValue()
+            var pressed = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &pressed)
+            let number = pressed.id
+            DispatchQueue.main.async { if number == 2 { delegate.openAll() } else { delegate.toggle() } }
+            return noErr
+        }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), nil)
+        RegisterEventHotKey(UInt32(kVK_ANSI_L), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4C52_4E31), id: 1), GetApplicationEventTarget(), 0, &hotKey)
+        RegisterEventHotKey(UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4C52_4E31), id: 2), GetApplicationEventTarget(), 0, &allKey)
+    }
+
+    func watchForTests() {
+        guard let folder = testFolder else { return }
+        for (number, work) in [(SIGUSR1, { self.describe(into: folder) }), (SIGUSR2, { self.obey(from: folder) })] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler(handler: work)
+            source.resume()
+            signals.append(source)
+        }
+    }
+
+    func describe(into folder: URL) {
+        let facts: [String: Any] = [
+            "windows": windows.map { window in
+                ["ids": window.ids, "top": window.topID, "visible": window.panel.isVisible, "level": window.panel.level.rawValue, "ready": window.ready,
+                 "frame": [window.panel.frame.minX, window.panel.frame.minY, window.panel.frame.width, window.panel.frame.height]] as [String: Any]
+            },
+            "screen": NSScreen.screens.map { [$0.visibleFrame.minX, $0.visibleFrame.minY, $0.visibleFrame.width, $0.visibleFrame.height] },
+            "hidden": hidden, "size": size, "onTop": onTop, "open": allNotes.isOpen,
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: facts) { try? data.write(to: folder.appendingPathComponent("state.json"), options: .atomic) }
+    }
+
+    func obey(from folder: URL) {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("command.json")),
+              let command = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        let id = command["id"] as? String ?? ""
+        let window = windows.first { $0.ids.contains(id) }
+        func answer(_ value: Any?) {
+            let result: [String: Any] = ["result": value ?? NSNull()]
+            if let data = try? JSONSerialization.data(withJSONObject: result) { try? data.write(to: folder.appendingPathComponent("result.json"), options: .atomic) }
+        }
+        switch command["cmd"] as? String {
+        case "drag":
+            guard let window, let x = command["x"] as? Double, let y = command["y"] as? Double else { return answer("missing") }
+            pickUp(window, id: id, whole: command["whole"] as? Bool ?? true)
+            window.panel.setFrameOrigin(NSPoint(x: x, y: y))
+            drop(window, on: Placement.screen(holding: NSPoint(x: x + window.panel.frame.width / 2, y: y + window.panel.frame.height / 2)))
+            answer("done")
+        case "gather":
+            gather()
+            answer("done")
+        case "open":
+            allNotes.open(owner: self, section: command["section"] as? String)
+            answer("done")
+        case "eval":
+            let web: WKWebView? = id.isEmpty ? allNotes.web : window?.web
+            web?.evaluateJavaScript(command["js"] as? String ?? "") { value, error in answer(error.map { "error: \($0.localizedDescription)" } ?? value) }
+        default: answer("unknown")
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--serve") {
+    do {
+        let routes = try makeRoutes()
+        let server = Server(routes: routes)
+        server.start(port: wantedPort) { ready in
+            if !ready {
+                FileHandle.standardError.write(Data("Port \(wantedPort) is already in use.\n".utf8))
+                exit(1)
+            }
+            print("Margin service on http://127.0.0.1:\(server.port)")
+            fflush(stdout)
+        }
+        let purging = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in routes.library.purge() }
+        withExtendedLifetime((server, purging)) { RunLoop.main.run() }
+    } catch {
+        FileHandle.standardError.write(Data("\((error as? Refused)?.message ?? error.localizedDescription)\n".utf8))
+        exit(1)
     }
 }
 
@@ -99,277 +572,6 @@ func stickyNoteIcon() -> NSImage {
     image.isTemplate = true
     image.accessibilityDescription = "Margin"
     return image
-}
-
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate {
-    var windows: [NoteWindow] = []
-    var status: NSStatusItem!
-    var hotKey: EventHotKeyRef?
-    var hotKeyStatus: OSStatus = -1
-    var hidden = false
-    var sending = 0
-    var generation = 0
-    var polling: Timer?
-    var dragged: NoteWindow?
-    var dragOffset = NSPoint.zero
-    var dragTimer: Timer?
-    let allNotes = AllNotesWindow()
-    var allKey: EventHotKeyRef?
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.image = stickyNoteIcon()
-        status.button?.toolTip = "Margin"
-        let menu = NSMenu()
-        menu.delegate = self
-        fill(menu)
-        status.menu = menu
-
-        installKeyMenus()
-        registerHotKey()
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        polling = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.refresh() }
-        refresh()
-        print("Margin ready. Hot key ⌃⌥L \(hotKeyStatus == noErr ? "registered" : "unavailable (\(hotKeyStatus))").")
-        fflush(stdout)
-        let corner = CornerReturn()
-        if !corner.giveBackToMac() { corner.explainFailure() }
-    }
-
-    func request(_ path: String, body: Note? = nil, then: @escaping (Data?) -> Void) {
-        var request = URLRequest(url: URL(string: service + path)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
-        request.setValue("1", forHTTPHeaderField: "x-learn")
-        if let body {
-            request.httpMethod = "POST"
-            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        }
-        URLSession.shared.dataTask(with: request) { data, _, _ in DispatchQueue.main.async { then(data) } }.resume()
-    }
-
-    func send(_ path: String, _ body: Note) {
-        sending += 1
-        generation += 1
-        request(path, body: body) { _ in
-            self.sending -= 1
-            self.generation += 1
-            self.refresh()
-        }
-    }
-
-    @objc func refresh() {
-        guard dragged == nil, sending == 0 else { return }
-        let asked = generation
-        request("/api/notes") { data in
-            guard asked == self.generation, self.dragged == nil, let data,
-                  let result = (try? JSONSerialization.jsonObject(with: data)) as? Note,
-                  let notes = result["notes"] as? [Note] else { return }
-            self.apply(notes)
-        }
-    }
-
-    func apply(_ notes: [Note]) {
-        var order: [String] = []
-        var piles: [String: [Note]] = [:]
-        for note in notes {
-            let key = pileKey(note)
-            if piles[key] == nil { order.append(key) }
-            piles[key, default: []].append(note)
-        }
-        func saved(_ key: String) -> NSRect? {
-            guard let first = piles[key]?.first, let x = number(first, "x"), let y = number(first, "y") else { return nil }
-            let frame = Placement.frame(x: x, y: y)
-            return Placement.fit(frame, on: Placement.screen(holding: NSPoint(x: frame.midX, y: frame.midY)))
-        }
-
-        var spare = windows
-        var matched: [String: NoteWindow] = [:]
-        for key in order {
-            if let at = spare.firstIndex(where: { $0.key == key }) { matched[key] = spare.remove(at: at) }
-        }
-        for key in order where matched[key] == nil {
-            let ids = Set((piles[key] ?? []).map(noteID))
-            let near = spare.indices.filter { !ids.isDisjoint(with: spare[$0].ids) }
-            if let at = near.first(where: { spare[$0].panel.frame == saved(key) }) ?? near.first { matched[key] = spare.remove(at: at) }
-        }
-        spare.forEach { $0.close() }
-
-        var next: [NoteWindow] = []
-        var summoned = 0
-        for key in order {
-            let pile = piles[key] ?? []
-            var frame = saved(key)
-            let fresh = frame == nil
-            if fresh {
-                let spot = Placement.near(NSEvent.mouseLocation, step: summoned)
-                summoned += 1
-                frame = spot
-                send("/api/notes/place", ["ids": pile.map(noteID), "x": Double(spot.minX), "y": Double(spot.maxY)])
-            }
-            let window = matched[key] ?? NoteWindow(key: key, frame: frame!, owner: self)
-            window.key = key
-            if window.panel.frame != frame! { window.panel.setFrame(frame!, display: true) }
-            window.show(pile)
-            if fresh || (!hidden && !window.panel.isVisible) { window.panel.orderFrontRegardless() }
-            next.append(window)
-        }
-        windows = next
-    }
-
-    func startDrag(_ window: NoteWindow, id: String, whole: Bool) {
-        guard dragged == nil, NSEvent.pressedMouseButtons & 1 == 1 else { return }
-        generation += 1
-        if !whole && window.notes.count > 1, var top = window.notes.first(where: { noteID($0) == id }) {
-            let rest = NoteWindow(key: window.key, frame: window.panel.frame, owner: self)
-            rest.show(window.notes.filter { noteID($0) != id })
-            windows.append(rest)
-            rest.panel.orderFrontRegardless()
-            top["group"] = NSNull()
-            window.key = id
-            window.show([top])
-        }
-        dragged = window
-        window.panel.orderFrontRegardless()
-        let at = NSEvent.mouseLocation
-        dragOffset = NSPoint(x: at.x - window.panel.frame.minX, y: at.y - window.panel.frame.minY)
-        dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.followDrag() }
-    }
-
-    func followDrag() {
-        guard let window = dragged else { return }
-        let at = NSEvent.mouseLocation
-        if NSEvent.pressedMouseButtons & 1 == 1 {
-            window.panel.setFrameOrigin(NSPoint(x: at.x - dragOffset.x, y: at.y - dragOffset.y))
-            return
-        }
-        dragTimer?.invalidate()
-        let frame = Placement.fit(window.panel.frame, on: Placement.screen(holding: at))
-        window.panel.setFrame(frame, display: true)
-        let paper = Placement.paper(in: frame)
-        func gap(_ other: NoteWindow) -> CGFloat {
-            let under = Placement.paper(in: other.panel.frame)
-            return max(abs(under.minX - paper.minX), abs(under.minY - paper.minY))
-        }
-        let target = windows.filter { $0 !== window }.min { gap($0) < gap($1) }
-        var body: Note = ["ids": window.ids, "x": Double(frame.minX), "y": Double(frame.maxY)]
-        if let target, gap(target) <= Placement.stacking {
-            body = ["ids": window.ids, "onto": target.topID, "x": Double(target.panel.frame.minX), "y": Double(target.panel.frame.maxY)]
-        }
-        dragged = nil
-        send("/api/notes/place", body)
-    }
-
-    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
-
-    func fill(_ menu: NSMenu) {
-        menu.removeAllItems()
-        func add(_ title: String, _ action: Selector, key: String = "", with modifiers: NSEvent.ModifierFlags = [.command]) {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
-            item.keyEquivalentModifierMask = modifiers
-            item.target = self
-        }
-        add("Open Margin", #selector(openAll), key: "n", with: [.control, .option])
-        add(hidden ? "Show notes" : "Hide notes", #selector(toggle), key: "l", with: [.control, .option])
-        add("Gather notes on this screen", #selector(gather))
-        menu.addItem(.separator())
-        add("Quit Margin", #selector(quit), key: "q")
-    }
-
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        openAll()
-        return false
-    }
-
-    @objc func quit() { NSApp.terminate(nil) }
-
-    @objc func toggle() { setHidden(!hidden) }
-
-    @objc func gather() {
-        setHidden(false)
-        let screen = Placement.screen(holding: NSEvent.mouseLocation)
-        var taken: [NSRect] = []
-        for window in windows {
-            let spot = Placement.free(avoiding: taken, on: screen)
-            taken.append(spot)
-            send("/api/notes/place", ["ids": window.ids, "x": Double(spot.minX), "y": Double(spot.maxY)])
-        }
-    }
-
-    @objc func openAll() { allNotes.open(owner: self) }
-
-    func setHidden(_ hide: Bool) {
-        hidden = hide
-        allNotes.update(hidden: hide)
-        for window in windows {
-            if hide { window.panel.orderOut(nil) } else { window.panel.orderFrontRegardless() }
-        }
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        windows.first { $0.web === webView }?.ready = true
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.windows.first { $0.web === webView }?.load() }
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.navigationType == .linkActivated, let link = action.request.url, link.scheme == "http" || link.scheme == "https" {
-            NSWorkspace.shared.open(link)
-            decisionHandler(.cancel)
-            return
-        }
-        decisionHandler(action.request.url?.host == "127.0.0.1" || action.request.url?.scheme == "about" ? .allow : .cancel)
-    }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? Note else { return }
-        switch body["cmd"] as? String {
-        case "drag":
-            guard let window = windows.first(where: { $0.web === message.webView }) else { return }
-            startDrag(window, id: body["id"] as? String ?? "", whole: body["whole"] as? Bool ?? false)
-        case "changed": refresh()
-        case "state": allNotes.update(hidden: hidden)
-        case "visibility": setHidden(body["hidden"] as? Bool ?? false)
-        case "gather": gather()
-        case "quit": quit()
-        default: break
-        }
-    }
-
-    func installKeyMenus() {
-        let main = NSMenu()
-        func submenu(_ title: String, _ entries: [(String, Selector, String)]) {
-            let item = NSMenuItem()
-            let menu = NSMenu(title: title)
-            for (name, action, key) in entries { menu.addItem(withTitle: name, action: action, keyEquivalent: key) }
-            item.submenu = menu
-            main.addItem(item)
-        }
-        submenu("Margin", [("Quit Margin", #selector(NSApplication.terminate(_:)), "q")])
-        submenu("Edit", [
-            ("Undo", Selector(("undo:")), "z"),
-            ("Cut", #selector(NSText.cut(_:)), "x"),
-            ("Copy", #selector(NSText.copy(_:)), "c"),
-            ("Paste", #selector(NSText.paste(_:)), "v"),
-            ("Select All", #selector(NSText.selectAll(_:)), "a"),
-        ])
-        NSApp.mainMenu = main
-    }
-
-    func registerHotKey() {
-        var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
-            let delegate = Unmanaged<AppDelegate>.fromOpaque(context!).takeUnretainedValue()
-            var pressed = EventHotKeyID()
-            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &pressed)
-            let number = pressed.id
-            DispatchQueue.main.async { if number == 2 { delegate.openAll() } else { delegate.toggle() } }
-            return noErr
-        }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), nil)
-        let identifier = EventHotKeyID(signature: OSType(0x4C52_4E31), id: 1)
-        hotKeyStatus = RegisterEventHotKey(UInt32(kVK_ANSI_L), UInt32(controlKey | optionKey), identifier, GetApplicationEventTarget(), 0, &hotKey)
-        RegisterEventHotKey(UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4C52_4E31), id: 2), GetApplicationEventTarget(), 0, &allKey)
-    }
 }
 
 let app = NSApplication.shared

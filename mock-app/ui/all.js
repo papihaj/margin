@@ -151,7 +151,7 @@ function filter() {
   document.getElementById("all").hidden = !rows.size;
   none.hidden = !offline && shown > 0;
   none.querySelector("strong").textContent = offline ? "Margin isn't running" : rows.size ? "No matching notes" : "No notes yet";
-  none.querySelector("p").textContent = offline ? "Start it with ./start.sh"
+  none.querySelector("p").textContent = offline ? "Open the Margin app."
     : rows.size ? "Try another word or website." : "Highlight something in your browser and press ⌥S.";
 }
 
@@ -165,6 +165,7 @@ function showSites(notes) {
     found.set(name, entry);
   }
   if (site && !found.has(site)) site = null;
+  showStyle(found);
   const next = JSON.stringify([site, [...found]]);
   if (next === drawn) return;
   drawn = next;
@@ -179,7 +180,7 @@ function showSites(notes) {
     button.append(label, Object.assign(document.createElement("small"), { textContent: amount }));
     return button;
   };
-  sites.replaceChildren(...(found.size > 1
+  sites.replaceChildren(...(found.size
     ? [chip(null, "All", notes.length), ...[...found].sort((a, b) => b[1].count - a[1].count).map(([name, entry]) => chip(name, name, entry.count, entry.look))]
     : []));
 }
@@ -207,6 +208,7 @@ function show(notes) {
 async function load() {
   try {
     const result = await api("/api/notes");
+    settings = result.sites;
     showSites(result.notes);
     show(result.notes);
     showDeleted(result.deleted);
@@ -218,6 +220,63 @@ async function load() {
   paint();
 }
 
+const COLOURS = ["#f2b705", "#f4793b", "#e5534b", "#e56a9a", "#8b6fd6", "#3b82f6", "#14a89d", "#4caf50"];
+const colours = document.getElementById("colours");
+const papers = document.getElementById("papers");
+const papersToggle = document.getElementById("papers-toggle");
+let settings = {};
+let styled = "";
+
+async function customize(change) {
+  try {
+    await api("/api/sites/customize", { site, ...change });
+  } catch {
+    return;
+  }
+  changed();
+  await load();
+}
+
+function showStyle(found) {
+  const panel = document.getElementById("style");
+  panel.hidden = !site || !found.has(site);
+  if (panel.hidden) return;
+  const entry = settings[site] ?? {};
+  const next = JSON.stringify([site, entry]);
+  if (next === styled) return;
+  styled = next;
+  const chosen = entry.accent ?? null;
+  const auto = Object.assign(document.createElement("button"), { type: "button", className: "auto", textContent: "From the site", onclick: () => customize({ accent: null }) });
+  auto.setAttribute("aria-pressed", String(!chosen));
+  const swatch = (colour) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", title: colour, onclick: () => customize({ accent: colour }) });
+    button.style.background = colour;
+    button.setAttribute("aria-label", `Use colour ${colour}`);
+    button.setAttribute("aria-pressed", String(chosen === colour));
+    return button;
+  };
+  const own = Object.assign(document.createElement("input"), { type: "color", value: chosen ?? entry.look?.accent ?? "#f2b705", title: "Pick any colour" });
+  own.setAttribute("aria-label", "Pick any colour");
+  own.addEventListener("change", () => customize({ accent: own.value }));
+  colours.replaceChildren(auto, ...COLOURS.map(swatch), own);
+  const accent = chosen ?? entry.look?.accent;
+  const top = papers.scrollTop;
+  papers.replaceChildren(...learnTypes.families.flatMap(([, list]) => list).map(([slug, name]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", title: name, onclick: () => customize({ style: slug }) });
+    button.setAttribute("aria-label", name);
+    button.setAttribute("aria-pressed", String(entry.style === slug));
+    button.append(learnPaper.blank(slug, accent ? { paper: "#ffffff", accent } : null));
+    return button;
+  }));
+  papers.scrollTop = top;
+}
+
+papersToggle.addEventListener("click", () => {
+  papers.hidden = !papers.hidden;
+  papersToggle.setAttribute("aria-expanded", String(!papers.hidden));
+  papersToggle.textContent = papers.hidden ? "Change paper" : "Done";
+});
+
 function open(name) {
   tab = name;
   clear();
@@ -227,12 +286,34 @@ function open(name) {
 }
 for (const button of document.querySelectorAll("nav button")) button.addEventListener("click", () => open(button.dataset.tab));
 
-const shownSwitch = document.getElementById("shown");
-window.setHidden = (hidden) => shownSwitch.setAttribute("aria-checked", String(!hidden));
-shownSwitch.addEventListener("click", () => native?.postMessage({ cmd: "visibility", hidden: shownSwitch.getAttribute("aria-checked") === "true" }));
-document.getElementById("gather").addEventListener("click", () => native?.postMessage({ cmd: "gather" }));
-document.getElementById("quit").addEventListener("click", () => native?.postMessage({ cmd: "quit" }));
-native?.postMessage({ cmd: "state" });
+const send = (message) => native?.postMessage(message);
+const state = { hidden: false, onTop: true, login: false, size: "medium" };
+window.setState = (next) => {
+  Object.assign(state, next);
+  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login]]) {
+    document.getElementById(id).setAttribute("aria-checked", String(on));
+  }
+  for (const button of document.querySelectorAll("#size button")) button.setAttribute("aria-pressed", String(button.dataset.size === state.size));
+  document.getElementById("connected").textContent = state.connected ? "Connected" : "Not connected yet";
+  document.getElementById("connected-help").textContent = state.connected ? "Your browser is saving to Margin."
+    : "Add the Margin extension once, in Chrome, Ardia, Edge or Brave. This turns green when you use it.";
+  document.getElementById("dot").classList.toggle("on", Boolean(state.connected));
+};
+for (const button of document.querySelectorAll("[data-set]")) {
+  button.addEventListener("click", () => send({ cmd: "set", name: button.dataset.set, value: button.getAttribute("aria-checked") !== "true" }));
+}
+for (const button of document.querySelectorAll("#size button")) button.addEventListener("click", () => send({ cmd: "set", name: "size", value: button.dataset.size }));
+document.getElementById("gather").addEventListener("click", () => send({ cmd: "gather" }));
+document.getElementById("folder").addEventListener("click", () => send({ cmd: "extension" }));
+document.getElementById("quit").addEventListener("click", () => send({ cmd: "quit" }));
+if (native) {
+  const demo = document.getElementById("demo");
+  demo.target = "_self";
+  demo.addEventListener("click", (event) => { event.preventDefault(); send({ cmd: "demo" }); });
+}
+const asked = new URLSearchParams(location.search).get("tab");
+if (document.getElementById(`tab-${asked}`)) open(asked);
+send({ cmd: "state" });
 
 find.addEventListener("input", filter);
 addEventListener("note-deleted", load);

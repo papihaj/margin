@@ -1,115 +1,350 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { connect } from "node:net";
 import { join } from "node:path";
-import { startServer } from "../server/server.mjs";
-import { STYLES } from "../server/core.mjs";
+import { start, client, folder, remove, types, wait } from "./helpers.mjs";
 
-let directory;
-let server;
-const start = async () => { server = await startServer({ port: 0, dataDir: directory }); };
-const request = (path, body, headers = { "x-learn": "1" }) =>
-  fetch(`http://127.0.0.1:${server.port}${path}`, { headers: { ...headers, connection: "close" }, ...(body && { method: "POST", body: JSON.stringify(body) }) });
-const call = async (path, body) => (await request(path, body)).json();
-const add = (text, url = "https://example.com/a", look) => call("/api/notes/add", { url, text, look, title: "A page" });
-const all = () => call("/api/notes");
-const place = (ids, onto, x = 10, y = 500) => call("/api/notes/place", { ids, onto, x, y });
+let data;
+let app;
+let api;
+const open = async () => { app = await start({ data }); api = client(app.address); };
+const file = () => join(data, "notes.json");
+const stored = () => JSON.parse(readFileSync(file(), "utf8"));
+const papers = JSON.parse(/ {2}families: (.*),\n/.exec(types())[1]).flatMap(([, list]) => list.map(([slug]) => slug));
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "margin-"));
-  await start();
+  data = folder();
+  await open();
 });
 afterEach(async () => {
-  await server.close();
-  rmSync(directory, { recursive: true, force: true });
+  await app.stop();
+  remove(data);
+});
+
+const raw = (text, pause) => new Promise((done, fail) => {
+  const socket = connect(app.port, "127.0.0.1");
+  let answer = "";
+  socket.on("data", (chunk) => (answer += chunk));
+  socket.on("end", () => done(answer));
+  socket.on("error", fail);
+  socket.setTimeout(5000, () => { socket.destroy(); done(answer); });
+  socket.on("connect", async () => {
+    for (const part of [text].flat()) { socket.write(part); await wait(pause ?? 0); }
+  });
 });
 
 test("saves the exact text with its link, once for each page", async () => {
-  assert.equal((await add("  Keep this  ")).status, "saved");
-  assert.equal((await add("keep this")).status, "duplicate");
-  assert.equal((await add("keep this", "https://example.com/b")).status, "saved");
-  const { notes } = await all();
-  assert.deepEqual(notes.map((n) => [n.text, n.url]), [["Keep this", "https://example.com/a"], ["keep this", "https://example.com/b"]]);
+  assert.equal((await api.add("  Keep this  ")).status, "saved");
+  assert.equal((await api.add("keep this")).status, "duplicate");
+  assert.equal((await api.add("keep this", "https://example.com/a#part")).status, "duplicate");
+  assert.equal((await api.add("keep this", "https://example.com/a/")).status, "duplicate");
+  assert.equal((await api.add("keep this", "https://example.com/b")).status, "saved");
+  assert.equal((await api.add("keep this", "https://example.com/a#/route")).status, "saved");
+  const { notes } = await api.all();
+  assert.deepEqual(notes.map((n) => n.text), ["Keep this", "keep this", "keep this"]);
+  assert.equal(notes[0].url, "https://example.com/a");
 });
 
-test("refuses empty notes, other addresses and requests without the header", async () => {
-  assert.equal((await request("/api/notes/add", { url: "https://example.com", text: "  " })).status, 400);
-  assert.equal((await request("/api/notes/add", { url: "file:///etc/passwd", text: "x" })).status, 400);
-  assert.equal((await request("/api/notes", undefined, {})).status, 403);
-  assert.equal((await request("/api/notes", undefined, { "x-learn": "1", origin: "https://evil.example" })).status, 403);
+test("a duplicate comes back to be placed again", async () => {
+  const { note } = await api.add("again");
+  await api.place([note.id], null, 40, 50);
+  const second = await api.add("again");
+  assert.equal(second.note.id, note.id);
+  assert.ok((await api.all()).notes[0].x == null);
 });
 
-test("notes from one site share a type and colour, and another site gets another type", async () => {
+test("keeps unicode and line breaks, and cuts very long text", async () => {
+  await api.add("café 日本語 👩🏽‍💻\r\nsecond \"line\" <b>not html</b>");
+  await api.add("é".repeat(5000), "https://example.com/long");
+  const { notes } = await api.all();
+  assert.equal(notes[0].text, "café 日本語 👩🏽‍💻\nsecond \"line\" <b>not html</b>");
+  assert.equal(notes[1].text.length, 2000);
+});
+
+test("refuses empty notes and addresses that are not web pages", async () => {
+  for (const body of [{ url: "https://example.com", text: "  " }, { url: "file:///etc/passwd", text: "x" }, { url: "javascript:alert(1)", text: "x" }, { text: "x" }, { url: 5, text: {} }]) {
+    assert.equal((await api.request("/api/notes/add", body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await api.all()).notes.length, 0);
+});
+
+test("only this computer's pages and the browser extension may read the notes", async () => {
+  assert.equal((await api.request("/api/notes", undefined, {})).status, 403);
+  assert.equal((await api.request("/api/notes", undefined, { "x-learn": "1", origin: "https://evil.example" })).status, 403);
+  assert.equal((await api.request("/api/notes", undefined, { "x-learn": "1", origin: "null" })).status, 403);
+  assert.equal((await api.request("/api/notes", undefined, { "x-learn": "1", origin: "chrome-extension://abc" })).status, 200);
+  assert.equal((await api.request("/api/notes", undefined, { "x-learn": "1", origin: app.address })).status, 200);
+  assert.match(await raw("GET /api/notes HTTP/1.1\r\nhost: evil.example\r\nx-learn: 1\r\n\r\n"), /^HTTP\/1.1 403/);
+  assert.match(await raw("GET /demo HTTP/1.1\r\n\r\n"), /^HTTP\/1.1 403/);
+});
+
+test("serves its own pages and nothing else", async () => {
+  for (const [path, type] of [["/notes", "text/html"], ["/note", "text/html"], ["/demo", "text/html"], ["/all.js", "text/javascript"], ["/all.css", "text/css"], ["/row.js", "text/javascript"], ["/row.css", "text/css"], ["/note.js", "text/javascript"], ["/note.css", "text/css"], ["/types.js", "text/javascript"], ["/paper.js", "text/javascript"]]) {
+    const response = await api.request(path, undefined, {});
+    assert.equal(response.status, 200, path);
+    assert.ok(response.headers.get("content-type").startsWith(type), path);
+    assert.ok((await response.text()).length > 50, path);
+  }
+  for (const path of ["/", "/notes.json", "/../Info.plist", "/%2e%2e/Info.plist", "/web/all.html", "/extension/manifest.json", "/api/nothing"]) {
+    assert.equal((await api.request(path)).status, 404, path);
+  }
+});
+
+test("survives broken and oversized requests", async () => {
+  for (const body of ["{nope", "[1,2]", "\"text\"", "5"]) assert.equal((await api.request("/api/notes/add", body)).status, 400, body);
+  assert.equal((await api.request("/api/notes/add", { url: "https://example.com", text: "x".repeat(200_000) })).status, 413);
+  assert.match(await raw("nonsense\r\n\r\n"), /^HTTP\/1.1 400/);
+  assert.match(await raw("POST /api/notes/add HTTP/1.1\r\ncontent-length: -4\r\n\r\n"), /^HTTP\/1.1 400/);
+  assert.match(await raw("POST /api/notes/add HTTP/1.1\r\ncontent-length: 99999999\r\n\r\n"), /^HTTP\/1.1 413/);
+  await raw("G".repeat(40_000));
+  assert.equal((await api.add("still working")).status, "saved");
+});
+
+test("reads a request that arrives in pieces", async () => {
+  const body = JSON.stringify({ url: "https://example.com", text: "in pieces" });
+  const head = `POST /api/notes/add HTTP/1.1\r\nhost: 127.0.0.1:${app.port}\r\nx-learn: 1\r\ncontent-length: ${Buffer.byteLength(body)}\r\n\r\n`;
+  const answer = await raw([head.slice(0, 20), head.slice(20), body.slice(0, 7), body.slice(7)], 60);
+  assert.match(answer, /^HTTP\/1.1 200/);
+  assert.equal((await api.all()).notes[0].text, "in pieces");
+});
+
+test("keeps every note when many are saved at once", async () => {
+  await Promise.all(Array.from({ length: 80 }, (_, i) => api.add(`note ${i}`)));
+  assert.equal((await api.all()).notes.length, 80);
+  assert.equal(stored().notes.length, 80);
+});
+
+test("notes from one site share a paper and colour, and another site gets another", async () => {
   const look = { paper: "#ffffff", accent: "#ff8800" };
-  const a = (await add("one", "https://www.one.com/x", look)).note;
-  const b = (await add("two", "https://one.com/y", { paper: "#000000", accent: "#00ff00" })).note;
-  const c = (await add("three", "https://two.com", { paper: "red", accent: "url(x)" })).note;
+  const a = (await api.add("one", "https://www.one.com/x", look)).note;
+  const b = (await api.add("two", "https://one.com/y", { paper: "#000000", accent: "#00ff00" })).note;
+  const c = (await api.add("three", "https://two.com", { paper: "red", accent: "url(x)" })).note;
   assert.equal(a.style, b.style);
   assert.notEqual(a.style, c.style);
-  assert.ok(STYLES.includes(c.style));
-  const { notes } = await all();
-  assert.deepEqual(notes.map((n) => n.look), [look, look, null]);
+  assert.ok(papers.includes(c.style));
+  const { notes } = await api.all();
+  assert.deepEqual(notes.map((n) => n.look ?? null), [look, look, null]);
 });
 
-test("offers at least 50 types, all different", () => {
-  assert.ok(STYLES.length >= 50);
-  assert.equal(new Set(STYLES).size, STYLES.length);
+test("uses every paper before repeating one", async () => {
+  for (let i = 0; i < papers.length; i++) await api.add("x", `https://site${i}.com`);
+  const { notes } = await api.all();
+  assert.equal(new Set(notes.map((n) => n.style)).size, papers.length);
 });
 
-test("groups notes dropped onto each other and moves them together", async () => {
-  const a = (await add("a")).note;
-  const b = (await add("b", "https://other.com")).note;
-  await place([a.id], null, 1, 1);
-  await place([b.id], a.id, 40, 300);
-  let { notes } = await all();
-  assert.equal(notes[0].group.id, notes[1].group.id);
-  assert.equal(notes[1].group.style, a.style);
-  await place(notes.map((n) => n.id), null, 70, 200);
-  notes = (await all()).notes;
-  assert.ok(notes[0].group && notes.every((n) => n.x === 70 && n.y === 200));
-  await place([b.id], null, 400, 200);
-  assert.deepEqual((await all()).notes.map((n) => n.group), [null, null]);
+test("a person can change a site's paper and colour, and go back", async () => {
+  const look = { paper: "#ffffff", accent: "#ff8800" };
+  const a = (await api.add("a", "https://one.com", look)).note;
+  const b = (await api.add("b", "https://two.com", look)).note;
+  await api.place([b.id], null);
+  await api.place([a.id], b.id);
+  const paper = papers.find((p) => p !== a.style && p !== b.style);
+  assert.equal((await api.request("/api/sites/customize", { site: "two.com", style: paper, accent: "#123456" })).status, 200);
+  let { notes, sites } = await api.all();
+  assert.equal(notes[1].style, paper);
+  assert.equal(notes[1].look.accent, "#123456");
+  assert.equal(notes[0].group.style, paper);
+  assert.equal(notes[0].group.look.accent, "#123456");
+  assert.equal(notes[0].style, a.style);
+  assert.equal(sites["two.com"].style, paper);
+  assert.equal((await api.add("c", "https://two.com", look)).note.style, paper);
+  await api.call("/api/sites/customize", { site: "two.com", accent: null });
+  assert.equal((await api.all()).notes[1].look.accent, "#ff8800");
+  await app.stop();
+  await open();
+  assert.equal((await api.all()).notes[1].style, paper);
+});
+
+test("refuses colours with anything extra around them", async () => {
+  const look = { paper: "#abcdef\n", accent: "#abcdef\n" };
+  const { note } = await api.add("a", "https://one.com", look);
+  assert.ok(!(await api.all()).notes[0].look, JSON.stringify(note));
+  for (const accent of ["#abcdef\n", " #abcdef", "#abcde", "#abcdefa", "#abcdeg", "#１２３４５６"]) {
+    assert.equal((await api.request("/api/sites/customize", { site: "one.com", accent })).status, 400, JSON.stringify(accent));
+  }
+});
+
+test("keeps a site's colours when its paper no longer exists", async () => {
+  await app.stop();
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [{ id: "a", text: "a", url: "https://one.com" }], sites: { "one.com": { style: "retired-paper", look: { paper: "#ffffff", accent: "#ff0000" }, accent: "#111111" } } }));
+  await open();
+  const { sites, notes } = await api.all();
+  assert.ok(papers.includes(sites["one.com"].style));
+  assert.equal(sites["one.com"].accent, "#111111");
+  assert.equal(sites["one.com"].look.accent, "#ff0000");
+  assert.equal(notes[0].style, sites["one.com"].style);
+});
+
+test("still answers the extension when its folder is missing", async () => {
+  assert.ok((await api.call("/api/extension-version?browser=chrome")).version);
+});
+
+test("refuses a paper, colour or site that does not exist", async () => {
+  await api.add("a", "https://one.com");
+  for (const [body, status] of [[{ site: "one.com", style: "nope" }, 400], [{ site: "one.com", accent: "red" }, 400], [{ site: "one.com", style: 4 }, 400], [{ site: "other.com", accent: "#000000" }, 404], [{}, 404]]) {
+    assert.equal((await api.request("/api/sites/customize", body)).status, status, JSON.stringify(body));
+  }
+});
+
+test("groups notes dropped onto each other, moves them together and takes them apart", async () => {
+  const a = (await api.add("a")).note;
+  const b = (await api.add("b", "https://other.com")).note;
+  const c = (await api.add("c", "https://third.com")).note;
+  await api.place([a.id], null, 1, 1);
+  await api.place([b.id], a.id, 40, 300);
+  await api.place([c.id], b.id, 40, 300);
+  let { notes } = await api.all();
+  assert.equal(new Set(notes.map((n) => n.group.id)).size, 1);
+  assert.ok(notes.every((n) => n.group.style === a.style));
+  assert.ok(notes[2].z > notes[1].z && notes[1].z > notes[0].z);
+  await api.place(notes.map((n) => n.id), null, 70, 200);
+  notes = (await api.all()).notes;
+  assert.ok(notes.every((n) => n.group && n.x === 70 && n.y === 200));
+  await api.place([c.id], null, 400, 200);
+  notes = (await api.all()).notes;
+  assert.ok(notes[0].group && notes[1].group && !notes[2].group);
+  await api.place([b.id], null, 600, 200);
+  assert.ok((await api.all()).notes.every((n) => !n.group));
+});
+
+test("flipping a group brings the next note to the top", async () => {
+  const a = (await api.add("a")).note;
+  const b = (await api.add("b")).note;
+  await api.place([a.id], null);
+  await api.place([b.id], a.id);
+  await api.call("/api/notes/flip", { id: b.id });
+  const { notes } = await api.all();
+  assert.ok(notes[0].z > notes[1].z);
+});
+
+test("refuses places and ids that make no sense, without changing anything", async () => {
+  const a = (await api.add("a")).note;
+  for (const body of [{ ids: [a.id], x: "1", y: 2 }, { ids: [a.id], x: true, y: 2 }, { ids: "a", x: 1, y: 2 }, { ids: [a.id], x: null, y: 2 }]) {
+    assert.equal((await api.request("/api/notes/place", body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await api.request("/api/notes/place", { ids: ["no"], x: 1, y: 2 })).status, 404);
+  assert.equal((await api.request("/api/notes/place", { ids: [a.id], onto: "no", x: 1, y: 2 })).status, 404);
+  assert.equal((await api.request("/api/notes/place", { ids: [a.id], onto: a.id, x: 1, y: 2 })).status, 200);
+  assert.ok(!(await api.all()).notes[0].group);
+});
+
+test("edits are saved and can't empty a note", async () => {
+  const a = (await api.add("a")).note;
+  await api.call("/api/notes/update", { id: a.id, text: " changed " });
+  assert.equal((await api.request("/api/notes/update", { id: a.id, text: "" })).status, 400);
+  assert.equal((await api.request("/api/notes/update", { id: "no", text: "x" })).status, 404);
+  assert.equal(stored().notes[0].text, "changed");
 });
 
 test("deleted notes can be restored, and do not block saving the text again", async () => {
-  const a = (await add("a")).note;
-  const b = (await add("b")).note;
-  await place([a.id], null);
-  await place([b.id], a.id);
-  await call("/api/notes/delete", { id: b.id });
-  assert.deepEqual((await all()).deleted.map((n) => n.id), [b.id]);
-  await call("/api/notes/restore", { ids: [b.id] });
-  const back = await all();
-  assert.equal(back.deleted.length, 0);
-  assert.equal(back.notes[0].group.id, back.notes[1].group.id);
-  assert.equal((await call("/api/notes/delete-many", { ids: [a.id, b.id] })).count, 2);
-  assert.equal((await add("a")).status, "saved");
+  const a = (await api.add("a")).note;
+  const b = (await api.add("b")).note;
+  await api.place([a.id], null);
+  await api.place([b.id], a.id);
+  await api.call("/api/notes/delete", { id: b.id });
+  let state = await api.all();
+  assert.deepEqual(state.deleted.map((n) => n.id), [b.id]);
+  assert.ok(!state.notes[0].group);
+  await api.call("/api/notes/restore", { ids: [b.id] });
+  state = await api.all();
+  assert.equal(state.deleted.length, 0);
+  assert.equal(state.notes[0].group.id, state.notes[1].group.id);
+  assert.equal((await api.call("/api/notes/delete-many", { ids: [a.id, b.id, "no"] })).count, 2);
+  assert.equal((await api.add("a")).status, "saved");
+  assert.equal((await api.call("/api/notes/restore", { ids: ["no"] })).count, 0);
 });
 
 test("removes a deleted note for good after 24 hours", async () => {
-  const a = (await add("old")).note;
-  const b = (await add("new")).note;
-  await call("/api/notes/delete-many", { ids: [a.id, b.id] });
-  await server.close();
-  const file = join(directory, "notes.json");
-  const data = JSON.parse(readFileSync(file, "utf8"));
-  data.deleted.find((n) => n.id === a.id).deletedAt -= 24 * 60 * 60 * 1000 + 1;
-  writeFileSync(file, JSON.stringify(data));
-  await start();
-  assert.deepEqual((await all()).deleted.map((n) => n.id), [b.id]);
-  assert.ok(!readFileSync(file, "utf8").includes('"old"'));
+  const a = (await api.add("old words")).note;
+  const b = (await api.add("new words")).note;
+  await api.call("/api/notes/delete-many", { ids: [a.id, b.id] });
+  await app.stop();
+  const saved = stored();
+  saved.deleted.find((n) => n.id === a.id).deletedAt -= 24 * 60 * 60 * 1000 + 1;
+  saved.deleted.find((n) => n.id === b.id).deletedAt -= 23 * 60 * 60 * 1000;
+  writeFileSync(file(), JSON.stringify(saved));
+  await open();
+  assert.deepEqual((await api.all()).deleted.map((n) => n.id), [b.id]);
+  assert.ok(!readFileSync(file(), "utf8").includes("old words"));
 });
 
-test("keeps notes across a restart and leaves a broken file alone", async () => {
-  await add("stays");
-  await server.close();
-  await start();
-  assert.equal((await all()).notes[0].text, "stays");
-  await server.close();
-  writeFileSync(join(directory, "notes.json"), "{ nope");
-  await assert.rejects(start(), /nothing was changed/);
-  assert.equal(readFileSync(join(directory, "notes.json"), "utf8"), "{ nope");
-  writeFileSync(join(directory, "notes.json"), JSON.stringify({ version: 1, notes: [] }));
-  await start();
+test("removes an expired note while it is running", async () => {
+  const a = (await api.add("soon gone")).note;
+  await api.call("/api/notes/delete", { id: a.id });
+  await app.stop();
+  const saved = stored();
+  saved.deleted[0].deletedAt -= 24 * 60 * 60 * 1000 - 1500;
+  writeFileSync(file(), JSON.stringify(saved));
+  await open();
+  assert.equal((await api.all()).deleted.length, 1);
+  await wait(1800);
+  assert.equal((await api.all()).deleted.length, 0);
+});
+
+test("opens notes saved by the earlier version", async () => {
+  await app.stop();
+  const note = (id, url, extra = {}) => ({ id, text: id, url, title: "t", createdAt: 1, ...extra });
+  writeFileSync(file(), JSON.stringify({
+    version: 1,
+    sites: { "one.com": "yellow", "two.com": { style: "pass", look: { paper: "#ffffff", paper2: "#eeeeee", accent: "#112233", second: "#445566" } } },
+    notes: [note("a", "https://one.com", { style: "yellow", group: { id: "g", style: "yellow" }, x: 1, y: 2, z: 0 }), note("b", "https://two.com", { group: { id: "g", style: "yellow" }, x: 1, y: 2, z: 1 }), note("c", "https://three.com")],
+  }));
+  await open();
+  const { notes, deleted, sites } = await api.all();
+  assert.deepEqual(notes.map((n) => n.text), ["a", "b", "c"]);
+  assert.equal(sites["one.com"].style, "fold");
+  assert.equal(sites["two.com"].style, "boarding");
+  assert.deepEqual(notes[1].look, { paper: "#ffffff", accent: "#112233" });
+  assert.equal(notes[0].group.site, "one.com");
+  assert.equal(notes[0].group.style, "fold");
+  assert.ok(papers.includes(notes[2].style));
+  assert.deepEqual(deleted, []);
+});
+
+test("leaves a broken or unknown notes file alone", async () => {
+  await app.stop();
+  for (const content of ["{ nope", JSON.stringify({ version: 2, notes: [] }), JSON.stringify({ version: 1 })]) {
+    writeFileSync(file(), content);
+    await assert.rejects(open(), /nothing was changed/);
+    assert.equal(readFileSync(file(), "utf8"), content);
+  }
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [] }));
+  await open();
+});
+
+test("says so when a note cannot be written", async () => {
+  await api.add("first");
+  await app.stop();
+  await open();
+  const { chmodSync } = await import("node:fs");
+  chmodSync(data, 0o500);
+  try {
+    assert.equal((await api.request("/api/notes/add", { url: "https://example.com", text: "second" })).status, 500);
+    assert.equal((await api.all()).notes.length, 1);
+  } finally {
+    chmodSync(data, 0o700);
+  }
+});
+
+test("will not run twice on the same port", async () => {
+  const other = folder();
+  await assert.rejects(start({ data: other, port: app.port }), /already in use/);
+  remove(other);
+  assert.equal((await api.add("first one still answers")).status, "saved");
+});
+
+test("tells the extension when its files change", async () => {
+  const files = join(data, "extension");
+  mkdirSync(files, { recursive: true });
+  writeFileSync(join(files, "a.js"), "1");
+  const first = (await api.call("/api/extension-version?browser=chrome")).version;
+  writeFileSync(join(files, "a.js"), "2");
+  const second = (await api.call("/api/extension-version?browser=chrome")).version;
+  assert.ok(first && second && first !== second);
+});
+
+test("previews the paper a new site will get", async () => {
+  const preview = await api.call(`/api/style?url=${encodeURIComponent("https://new.com/page")}`);
+  assert.equal((await api.add("x", "https://new.com/page")).note.style, preview.style);
 });

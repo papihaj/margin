@@ -2,10 +2,11 @@ import AppKit
 import WebKit
 
 final class AllNotesWindow: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    private var web: WKWebView?
+    private(set) var window: NSWindow?
+    private(set) var web: WKWebView?
+    var isOpen: Bool { window?.isVisible == true }
 
-    func open(owner: AppDelegate) {
+    func open(owner: AppDelegate, section: String? = nil) {
         if window == nil {
             let configuration = WKWebViewConfiguration()
             configuration.userContentController.add(owner, name: "learn")
@@ -18,22 +19,26 @@ final class AllNotesWindow: NSObject, NSWindowDelegate {
             next.backgroundColor = .white
             next.appearance = NSAppearance(named: .aqua)
             next.contentView = view
-            next.contentMinSize = NSSize(width: 320, height: 320)
+            next.contentMinSize = NSSize(width: 480, height: 360)
             next.isReleasedWhenClosed = false
             next.delegate = self
             next.center()
             window = next
             web = view
         }
-        if window?.isVisible != true { web?.load(URLRequest(url: URL(string: "\(service)/notes")!, cachePolicy: .reloadIgnoringLocalCacheData)) }
+        if !isOpen || section != nil {
+            let address = "\(owner.address)/notes\(section.map { "?tab=\($0)" } ?? "")"
+            web?.load(URLRequest(url: URL(string: address)!, cachePolicy: .reloadIgnoringLocalCacheData))
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(web)
     }
 
-    func update(hidden: Bool) {
-        web?.evaluateJavaScript("window.setHidden && window.setHidden(\(hidden))", completionHandler: nil)
+    func update(_ state: [String: Any]) {
+        guard isOpen, let data = try? JSONSerialization.data(withJSONObject: state) else { return }
+        web?.evaluateJavaScript("window.setState && window.setState(\(String(decoding: data, as: UTF8.self)))", completionHandler: nil)
     }
 
     func windowWillClose(_ notification: Notification) {
