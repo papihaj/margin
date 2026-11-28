@@ -1,6 +1,6 @@
 const ext = globalThis.browser ?? chrome;
 const SERVICE = "http://127.0.0.1:4777";
-const OFFLINE = "Margin isn't running. Open the Margin app.";
+const OFFLINE = "Margin isn't running. Open the Mac app, or get it at github.com/papihaj/margin";
 const STUCK = "Margin isn't answering. Try again in a moment.";
 const SOON = 5_000;
 
@@ -227,7 +227,7 @@ const noted = (async () => {
 
 async function reloadedFor(tabId, latest) {
   await noted;
-  if (!latest) return false;
+  if (!latest || ext.runtime.getManifest().update_url) return false;
   const { loaded } = await ext.storage.session.get("loaded");
   if (!loaded) await ext.storage.session.set({ loaded: latest });
   if (!loaded || loaded === latest || (await anyOn())) return false;
