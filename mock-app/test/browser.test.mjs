@@ -563,6 +563,23 @@ test("highlighting without Command saves nothing, and a Command click does not e
 
 const inPage = () => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.localName === "learn-notes");
 
+test("copying with Command C before letting go of the mouse saves nothing", async () => {
+  await go("/hold");
+  const box = await page.locator("#p").boundingBox();
+  const y = box.y + box.height / 2;
+  const before = (await notes()).length;
+  await page.mouse.move(box.x + 1, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, y, { steps: 5 });
+  await page.keyboard.down("Meta");
+  await page.keyboard.press("c");
+  await page.mouse.up();
+  await page.keyboard.up("Meta");
+  await wait(900);
+  assert.equal(await page.evaluate(() => String(getSelection()).includes("command key")), true);
+  assert.equal((await notes()).length, before);
+});
+
 test("holding Command while highlighting saves straight away, leaving nothing on the page", async () => {
   await go("/hold");
   await drag(await page.locator("#p").boundingBox(), true);
