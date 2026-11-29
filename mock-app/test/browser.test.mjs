@@ -464,6 +464,31 @@ test("coming back to an open blank note carries on at the end", async () => {
   assert.ok((await notes()).some((n) => n.text === "keep this draft and more"));
 });
 
+test("saved words do not come back in the next blank note when browser storage is slow", async () => {
+  await worker.evaluate(() => chrome.storage.local.clear());
+  await worker.evaluate(() => {
+    const remove = chrome.storage.local.remove.bind(chrome.storage.local);
+    chrome.storage.local.remove = async (keys) => {
+      if (keys === "own") await new Promise((done) => setTimeout(done, 80));
+      return remove(keys);
+    };
+    globalThis.quicken = () => { chrome.storage.local.remove = remove; };
+  });
+  await go("/other");
+  await press();
+  await wait(200);
+  await page.keyboard.type("saved while storage was slow");
+  await page.keyboard.press("Enter");
+  await wait(4000);
+  await worker.evaluate(() => globalThis.quicken());
+  await press();
+  await wait(300);
+  await page.keyboard.type("the next one");
+  await page.keyboard.press("Enter");
+  await wait(600);
+  assert.ok((await notes()).some((n) => n.text === "the next one"));
+});
+
 test("clicking elsewhere saves a typed note", async () => {
   await go("/other");
   await press();

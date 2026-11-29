@@ -145,7 +145,8 @@ function dedent(text) {
 }
 
 const draftOf = (url) => `own:${/#[/!]/.test(url) ? url : url.split("#")[0]}`;
-async function keptDraft(url) {
+const keptDraft = (url) => inTurn("drafts", () => readDraft(url));
+async function readDraft(url) {
   const all = await ext.storage.local.get(null);
   const mine = Object.keys(all).filter((key) => key === "own" || key.startsWith("own:"));
   const old = mine.filter((key) => !(Date.now() - all[key]?.at < KEPT_FOR));
@@ -339,15 +340,15 @@ ext.runtime.onInstalled.addListener(async () => {
 })();
 
 const ROUTES = {
-  "own-keep": async ({ url, text }, sender) => {
+  "own-keep": ({ url, text }, sender) => inTurn("drafts", async () => {
     const key = draftOf(url ?? sender.tab?.url ?? "");
     await ext.storage.local.remove("own");
     await (text ? ext.storage.local.set({ [key]: { text, at: Date.now() } }) : ext.storage.local.remove(key));
     return {};
-  },
+  }),
   "own-add": async ({ url, title, text, look }) => {
     const result = await api("/api/notes/add", { url, title, text, look }, SOON);
-    if (!result.error) await ext.storage.local.remove([draftOf(url), "own"]);
+    if (!result.error) await inTurn("drafts", () => ext.storage.local.remove([draftOf(url), "own"]));
     return result;
   },
   save: (_, sender) => handleCommand("save", sender.tab).then(() => ({})),
