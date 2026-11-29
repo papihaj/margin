@@ -11,6 +11,16 @@ let dataFolder = environment["MARGIN_DATA"].map { URL(fileURLWithPath: $0) }
 let extensionFolder = environment["MARGIN_EXTENSION_DIR"].map { URL(fileURLWithPath: $0) }
     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Margin Extension")
 let testFolder = environment["MARGIN_TEST_DIR"].map { URL(fileURLWithPath: $0) }
+let testWeek: Double? = testFolder == nil ? nil : environment["MARGIN_TEST_WEEK"].flatMap { Double($0) }.flatMap { $0 > 0 ? $0 : nil }
+let settings = UserDefaults(suiteName: environment["MARGIN_SETTINGS"] ?? "local.margin.settings")!
+
+func isFadingOn() -> Bool { settings.object(forKey: "fading") as? Bool ?? true }
+
+func checkRegularly(_ library: Library, _ check: @escaping () -> Void) -> Timer {
+    let often: Double = library.lifetime / 20_000
+    let seconds: Double = min(60, max(0.1, often))
+    return Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { _ in check() }
+}
 
 func installExtension() {
     let files = FileManager.default
@@ -40,7 +50,7 @@ func installExtension() {
 func makeRoutes() throws -> Routes {
     let papers = try Papers(file: resources.appendingPathComponent("extension/types.js"))
     let bin = environment["MARGIN_TRASH"].map { URL(fileURLWithPath: $0) } ?? (environment["MARGIN_DATA"] != nil ? dataFolder.appendingPathComponent("Trash") : nil)
-    let library = try Library(directory: dataFolder, papers: papers, bin: bin)
+    let library = try Library(directory: dataFolder, papers: papers, bin: bin, lifetime: testWeek ?? Library.week, fading: isFadingOn())
     return Routes(library: library, resources: resources, extensionFolder: extensionFolder)
 }
 
@@ -51,7 +61,28 @@ final class NotePanel: NSPanel {
 }
 
 final class FirstClickWebView: WKWebView {
+    private var pointer: NSTrackingArea?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if pointer != nil { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        pointer = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if event.trackingArea === pointer { hover(true) } else { super.mouseEntered(with: event) }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if event.trackingArea === pointer { hover(false) } else { super.mouseExited(with: event) }
+    }
+
+    func hover(_ over: Bool) {
+        evaluateJavaScript("document.getElementById('stage')?.classList.toggle('hovered', \(over))", completionHandler: nil)
+    }
 }
 
 final class NoteWindow {
@@ -131,7 +162,6 @@ final class NoteWindow {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     static let sizes: [String: CGFloat] = ["small": 0.85, "medium": 1, "large": 1.2]
-    let settings = UserDefaults(suiteName: environment["MARGIN_SETTINGS"] ?? "local.margin.settings")!
     var routes: Routes!
     var server: Server!
     var library: Library { routes.library }
@@ -143,7 +173,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var dragged: NoteWindow?
     var dragOffset = NSPoint.zero
     var dragTimer: Timer?
-    var purging: Timer?
+    var checking: Timer?
+    var typing: [ObjectIdentifier: String] = [:]
     var applying = false
     var signals: [DispatchSourceSignal] = []
     let allNotes = AllNotesWindow()
@@ -216,6 +247,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         registerHotKey()
         library.onChange = { [weak self] in self?.applySoon() }
         library.onTrash = { [weak self] ids in self?.toss(ids) }
+        library.held = { [weak self] in self?.inUse() ?? [] }
+        library.purge()
         var lastSeen = Date.distantPast
         routes.onBrowser = { [weak self] in
             if Date().timeIntervalSince(lastSeen) < 2 { return }
@@ -223,7 +256,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             DispatchQueue.main.async { self?.report() }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(applySoon), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        purging = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.library.purge() }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(check), name: NSWorkspace.didWakeNotification, object: nil)
+        checking = checkRegularly(library) { [weak self] in self?.check() }
         watchForTests()
         startHost()
         if !settings.bool(forKey: "welcomed") {
@@ -232,6 +266,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         }
         print("Margin ready on \(address)")
         fflush(stdout)
+    }
+
+    @objc func check() {
+        library.purge()
+        applySoon()
+    }
+
+    func inUse() -> Set<String> {
+        if dragged != nil { return Set(windows.flatMap(\.ids)) }
+        var pages: [WKWebView?] = windows.map { $0.web }
+        pages.append(allNotes.web)
+        return Set(pages.compactMap { page -> String? in
+            guard let page, page.window?.isKeyWindow == true else { return nil }
+            return typing[ObjectIdentifier(page)]
+        })
     }
 
     func toss(_ ids: [String]) {
@@ -581,7 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "toss": tossing, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "toss": tossing, "fading": library.fading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -596,6 +645,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "toss":
             tossing = value as? Bool ?? true
             windows.forEach { $0.tossing = tossing }
+        case "fading":
+            do {
+                try library.setFading(value as? Bool ?? true)
+                settings.set(library.fading, forKey: "fading")
+            } catch {
+                NSSound.beep()
+            }
         case "size":
             guard let next = value as? String, AppDelegate.sizes[next] != nil else { return }
             size = next
@@ -660,6 +716,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
+        if body["cmd"] as? String == "typing" {
+            if let page = message.webView { typing[ObjectIdentifier(page)] = body["id"] as? String }
+            return
+        }
         if body["cmd"] as? String == "drag" {
             guard let window = windows.first(where: { $0.web === message.webView }) else { return }
             return startDrag(window, id: body["id"] as? String ?? "", whole: body["whole"] as? Bool ?? false)
@@ -768,6 +828,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "gather":
             gather()
             answer("done")
+        case "lift":
+            guard let window else { return answer("missing") }
+            pickUp(window, id: id, whole: true)
+            answer("done")
+        case "release":
+            guard let window else { return answer("missing") }
+            drop(window, on: Placement.screen(holding: NSPoint(x: window.panel.frame.midX, y: window.panel.frame.midY)))
+            answer("done")
+        case "key":
+            guard let target: NSWindow = id.isEmpty ? allNotes.window : window?.panel else { return answer("missing") }
+            target.makeKey()
+            answer(target.isKeyWindow)
+        case "hover":
+            guard let web = window?.web, let over = command["over"] as? Bool else { return answer("missing") }
+            web.hover(over)
+            answer("done")
+        case "wake":
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+            answer("done")
         case "resize":
             guard let window, let scale = command["scale"] as? Double else { return answer("missing") }
             let frame = window.panel.frame
@@ -800,11 +879,12 @@ if CommandLine.arguments.contains("--serve") {
                 exit(1)
             }
             routes.library.tidy()
+            routes.library.purge()
             print("Margin service on http://127.0.0.1:\(server.port)")
             fflush(stdout)
         }
-        let purging = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in routes.library.purge() }
-        withExtendedLifetime((server, purging)) { RunLoop.main.run() }
+        let checking = checkRegularly(routes.library) { routes.library.purge() }
+        withExtendedLifetime((server, checking)) { RunLoop.main.run() }
     } catch {
         FileHandle.standardError.write(Data("\((error as? Refused)?.message ?? error.localizedDescription)\n".utf8))
         exit(1)

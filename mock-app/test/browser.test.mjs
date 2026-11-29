@@ -1052,6 +1052,43 @@ test("holding Command, a highlight that starts on a link is saved and the link s
   assert.equal(await page.evaluate(() => Boolean(window.clicked)), true);
 });
 
+test("old notes look faded in the Margin window, show in full under the pointer, and a click starts a new week", async () => {
+  const week = 600_000;
+  const kept = folder();
+  const note = (id, age) => ({ id, text: `${id} words`, url: `${origin}/other`, createdAt: 1, touched: Date.now() - age });
+  writeFileSync(join(kept, "notes.json"), JSON.stringify({ version: 1, notes: [note("new", 0), note("old", week / 2)] }));
+  const other = await start({ data: kept, env: { MARGIN_TEST_DIR: kept, MARGIN_TEST_WEEK: String(week) } });
+  try {
+    await page.goto(`${other.address}/notes`);
+    const sheet = (id) => page.locator("#notes .paper", { hasText: `${id} words` });
+    const strength = (id) => sheet(id).evaluate((paper) => Number(getComputedStyle(paper).opacity));
+    const settles = async (id, expected) => {
+      for (let tries = 0; tries < 40 && Math.abs((await strength(id)) - expected) >= 0.01; tries++) await wait(100);
+      assert.ok(Math.abs((await strength(id)) - expected) < 0.01, `${id} is ${await strength(id)}, not ${expected}`);
+    };
+    const touched = () => JSON.parse(readFileSync(join(kept, "notes.json"), "utf8")).notes.find((n) => n.id === "old").touched;
+    await page.mouse.move(0, 0);
+    await settles("new", 1);
+    await settles("old", 0.675);
+    const before = touched();
+    await sheet("old").hover();
+    await settles("old", 1);
+    await sheet("old").click({ modifiers: ["Meta"], position: { x: 8, y: 100 } });
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.mouse.move(0, 0);
+    await settles("old", 0.675);
+    assert.equal(touched(), before);
+    await sheet("old").click({ position: { x: 8, y: 100 } });
+    await page.mouse.move(0, 0);
+    await settles("old", 1);
+    assert.ok(touched() > before);
+  } finally {
+    await page.goto("about:blank");
+    await other.stop();
+    remove(kept);
+  }
+});
+
 test("says so when Margin is not running, without losing the page", async () => {
   await openWindow();
   await app.stop();

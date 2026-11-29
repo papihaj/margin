@@ -111,6 +111,8 @@ final class Routes {
             return .json(["status": result.status, "note": encoded(result.note)])
         case "POST /api/notes/update":
             try library.update(id: body["id"], text: body["text"])
+        case "POST /api/notes/touch":
+            try library.touch(id: body["id"])
         case "POST /api/notes/delete":
             try library.delete(id: body["id"])
         case "POST /api/notes/delete-many":

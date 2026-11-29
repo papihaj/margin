@@ -12,7 +12,7 @@ const env = { MARGIN_TEST_DIR: control, MARGIN_SETTINGS: suite, MARGIN_EXTENSION
 let app;
 let api;
 const program = apart(folder());
-const open = async () => { app = await start({ data, args: [], env, program }); api = client(app.address); };
+const open = async (more = {}) => { app = await start({ data, args: [], env: { ...env, ...more }, program }); api = client(app.address); };
 
 async function file(name) {
   const path = join(control, name);
@@ -488,4 +488,161 @@ test("many notes share one web process, and all come back if it crashes", async 
   await ready(killed);
   const added = (await api.add("after the crash", "https://after.example")).note;
   await shows(added.id, "after the crash");
+});
+
+const WEEK = 1_000_000;
+const kept = () => JSON.parse(readFileSync(join(data, "notes.json"), "utf8")).notes;
+const stored = (id) => kept().find((n) => n.id === id);
+const aged = (id, age, extra = {}) => ({ id, text: `${id} words`, url: `https://${id}.example`, createdAt: 1, touched: Date.now() - age, ...extra });
+const middle = async () => { const [x, y, w, h] = (await look()).screen[0]; return { x: Math.round(x + w / 2), y: Math.round(y + h / 2) }; };
+async function reopen(notes, week = WEEK) {
+  await app.stop();
+  if (notes) writeFileSync(join(data, "notes.json"), JSON.stringify({ version: 1, notes }));
+  await open({ MARGIN_TEST_WEEK: String(week) });
+}
+const onScreen = (...ids) => until(async () => {
+  const state = await look();
+  return ids.every((id) => windowOf(state, id)?.ready) && (await inNote(ids[0], "!!document.querySelector('#stage .words')")) === true;
+}, "notes on screen");
+const strength = (id) => inNote(id, "Number(getComputedStyle(document.getElementById('stage')).opacity)");
+const shownAt = (id, expected) => until(async () => Math.abs((await strength(id)) - expected) < 0.01, `strength ${expected}`);
+const press = (id, selector, move = 0) => inNote(id, `(() => { const target = document.querySelector('${selector}'); const box = target.getBoundingClientRect(); const at = { bubbles: true, button: 0, clientX: box.x + 4, clientY: box.y + 4, screenX: 100, screenY: 100 }; target.dispatchEvent(new PointerEvent('pointerdown', at)); if (${move}) dispatchEvent(new PointerEvent('pointermove', { ...at, screenX: 100 + ${move} })); dispatchEvent(new PointerEvent('pointerup', at)); return true; })()`);
+const PAPER = "#stage .paper:not(.under)";
+
+test("an old note is faded on screen, and in full under the pointer", async () => {
+  const at = await middle();
+  await reopen([aged("fresh", 0, { x: at.x - 400, y: at.y }), aged("half", WEEK / 2, { x: at.x - 100, y: at.y }), aged("last", WEEK - 8000, { x: at.x + 200, y: at.y })]);
+  await onScreen("fresh", "half", "last");
+  await shownAt("fresh", 1);
+  await shownAt("half", 0.675);
+  await shownAt("last", 0.357);
+  await tell({ cmd: "hover", id: "half", over: true });
+  await shownAt("half", 1);
+  await tell({ cmd: "hover", id: "half", over: false });
+  await shownAt("half", 0.675);
+});
+
+test("a note keeps fading while it is on screen", async () => {
+  await reopen([aged("slow", 0)], 40_000);
+  await onScreen("slow");
+  const first = await until(async () => { const now = await strength("slow"); return now < 0.97 && now; }, "starts to fade", 100);
+  await until(async () => (await strength("slow")) < first - 0.03, "fades further", 100);
+});
+
+test("a pile shows the age of its top note", async () => {
+  const at = await middle();
+  const group = { id: "g", style: "fold", site: "top.example" };
+  await reopen([aged("top", WEEK / 2, { x: at.x, y: at.y, z: 1, group }), aged("below", 0, { x: at.x, y: at.y, z: 0, group })]);
+  await onScreen("top");
+  await shownAt("top", 0.675);
+  await press("top", "#badge");
+  await until(async () => (await look()).windows[0].top === "below", "flipped");
+  await shownAt("below", 1);
+  assert.ok(Date.now() - stored("top").touched >= WEEK / 2);
+});
+
+test("clicking a note starts its week again, and dragging or resizing does not", async () => {
+  await reopen([aged("click", WEEK / 2)]);
+  await onScreen("click");
+  const old = stored("click").touched;
+  await press("click", PAPER, 40);
+  await press("click", "#stage .words", 40);
+  const at = await middle();
+  await tell({ cmd: "drag", id: "click", x: at.x, y: at.y });
+  await tell({ cmd: "pull", id: "click", grip: "r", x: 60, y: 0 });
+  await wait(500);
+  assert.equal(stored("click").touched, old);
+  for (const selector of [PAPER, "#stage .words", "#stage .words"]) {
+    const before = Date.now();
+    await press("click", selector);
+    await until(async () => stored("click").touched >= before, `clicked ${selector}`);
+  }
+  await shownAt("click", 1);
+});
+
+test("a note being typed in or dragged is not removed", async () => {
+  const at = await middle();
+  const week = 5000;
+  await reopen([aged("typed", 0, { x: at.x - 300, y: at.y }), aged("held", 0, { x: at.x + 100, y: at.y }), aged("left", 0, { x: at.x - 100, y: at.y - 250 })], week);
+  await onScreen("typed", "held", "left");
+  assert.equal(await tell({ cmd: "key", id: "typed" }), true);
+  await inNote("typed", "(document.querySelector('#stage .words').focus(), true)");
+  await until(async () => !stored("left"), "the note nobody is using is gone", 100);
+  await wait(500);
+  assert.ok(stored("typed"), "typed in");
+  await inNote("typed", "(document.activeElement.blur(), true)");
+  await until(async () => !stored("typed"), "gone after typing");
+
+  await reopen([aged("held", 0, { x: at.x, y: at.y }), aged("left", 0, { x: at.x - 300, y: at.y })], week);
+  await onScreen("held", "left");
+  assert.equal(await tell({ cmd: "lift", id: "held" }), "done");
+  await wait(week + 1500);
+  assert.deepEqual(kept().map((n) => n.id).sort(), ["held", "left"]);
+  await tell({ cmd: "release", id: "held" });
+  await until(async () => kept().length === 0, "gone after the drag");
+});
+
+test("a note being typed in is kept when another window takes the keys", async () => {
+  const at = await middle();
+  await reopen([aged("typed", 0, { x: at.x - 300, y: at.y }), aged("other", 0, { x: at.x + 100, y: at.y })], 5000);
+  await onScreen("typed", "other");
+  await tell({ cmd: "key", id: "typed" });
+  await inNote("typed", "(document.querySelector('#stage .words').focus(), true)");
+  await wait(6000);
+  assert.deepEqual(kept().map((n) => n.id), ["typed"]);
+  await tell({ cmd: "key", id: "typed" });
+  await settings();
+  await until(async () => kept().length === 0, "gone once the keys moved away");
+});
+
+test("a note being typed in the Margin window is not removed", async () => {
+  await reopen([aged("listed", 0)], 5000);
+  await settings();
+  await inWindow("(document.querySelector('nav [data-tab=notes]').click(), true)");
+  await until(async () => (await inWindow("!!document.querySelector('#notes .words')")) === true, "row");
+  assert.equal(await tell({ cmd: "key" }), true);
+  await inWindow("(document.querySelector('#notes .words').focus(), true)");
+  await wait(6500);
+  assert.ok(stored("listed"));
+  await inWindow("(document.activeElement.blur(), true)");
+  await until(async () => !stored("listed"), "gone after typing");
+});
+
+test("old notes are checked again when the Mac wakes", async () => {
+  await reopen([aged("asleep", 2_000_000 - 4000)], 2_000_000);
+  await onScreen("asleep");
+  await wait(4500);
+  assert.ok(stored("asleep"));
+  await tell({ cmd: "wake" });
+  await until(async () => !stored("asleep"), "gone after waking");
+  assert.ok(readdirSync(join(data, "Trash")).includes("Margin note - asleep words.txt"));
+});
+
+test("the switch stops fading, and turning it on starts a new week", async () => {
+  await reopen([aged("half", WEEK / 2)]);
+  await onScreen("half");
+  await shownAt("half", 0.675);
+  const state = () => inWindow("document.getElementById('fading').getAttribute('aria-checked')");
+  const flip = () => inWindow("(document.getElementById('fading').click(), true)");
+  await settings();
+  await until(async () => (await state()) === "true", "on to begin with");
+  await flip();
+  await until(async () => (await state()) === "false", "off");
+  await shownAt("half", 1);
+  await reopen([aged("half", WEEK / 2), aged("over", WEEK * 3)]);
+  await onScreen("half", "over");
+  await shownAt("over", 1);
+  assert.equal(kept().length, 2);
+  await settings();
+  await until(async () => (await state()) === "false", "still off after a restart");
+  const before = Date.now();
+  await flip();
+  await until(async () => (await state()) === "true", "on again");
+  assert.ok(kept().length === 2 && kept().every((n) => n.touched >= before));
+  await shownAt("over", 1);
+  await reopen();
+  await onScreen("half", "over");
+  assert.equal(kept().length, 2);
+  await settings();
+  await until(async () => (await state()) === "true", "still on after a restart");
 });

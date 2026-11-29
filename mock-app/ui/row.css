@@ -5,3 +5,5 @@
 .paper .words::selection { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
 .paper.style-luggage .delete { top: 20px; right: 26px; }
 .paper.style-paperclip .delete { top: 6px; right: 28px; }
+#notes .paper, #stage { opacity: calc(1 - .65 * var(--faded, 0)); transition: opacity .2s; }
+#notes .paper:hover, #notes .paper:focus-within, #notes .paper.selected, #stage:hover, #stage:focus-within, #stage.hovered { opacity: 1; }

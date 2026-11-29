@@ -58,6 +58,8 @@ struct Note: Codable, Equatable {
     var look: Look?
     var deletedAt: Double?
     var site: String?
+    var touched: Double?
+    var faded: Double?
 
     init(id: String, text: String, url: String, title: String, createdAt: Double, style: String) {
         self.id = id
@@ -87,6 +89,7 @@ struct Note: Codable, Equatable {
         tall = (try? values.decode(Double.self, forKey: .tall)).map { Shape.clamp($0, to: Shape.stretches) }
         group = try? values.decode(Group.self, forKey: .group)
         deletedAt = try? values.decode(Double.self, forKey: .deletedAt)
+        touched = try? values.decode(Double.self, forKey: .touched)
     }
 }
 
@@ -181,6 +184,8 @@ func sameWords(_ text: String) -> String {
     text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
 }
 
+func milliseconds() -> Double { (Date().timeIntervalSince1970 * 1_000).rounded() }
+
 func isColour(_ value: Any?) -> Bool {
     guard let text = value as? String else { return false }
     return text.count == 7 && text.hasPrefix("#") && text.dropFirst().allSatisfy { $0.isASCII && $0.isHexDigit }
@@ -190,19 +195,25 @@ final class Library {
     static let limit = 2_000
     static let longestAddress = 8_000
     static let keptAfterDelete: Double = 24 * 60 * 60 * 1_000
+    static let week: Double = 604_800_000
     private static let renamed = ["yellow": "fold", "pink": "washi", "pass": "boarding", "mint": "pin"]
 
     let file: URL
     let papers: Papers
     let bin: URL?
+    let lifetime: Double
+    private(set) var fading: Bool
+    var held: () -> Set<String> = { [] }
     var onChange: () -> Void = {}
     var onTrash: ([String]) -> Void = { _ in }
     private var shelf: Shelf
     private var unwritten = false
 
-    init(directory: URL, papers: Papers, bin: URL?) throws {
+    init(directory: URL, papers: Papers, bin: URL?, lifetime: Double, fading: Bool) throws {
         self.papers = papers
         self.bin = bin
+        self.lifetime = lifetime
+        self.fading = fading
         let named = directory.appendingPathComponent("notes.json")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let linked = (try? FileManager.default.destinationOfSymbolicLink(atPath: named.path)) != nil
@@ -220,7 +231,7 @@ final class Library {
         }
         let loaded = shelf
         arrange()
-        _ = expire()
+        _ = forgetDeleted()
         unwritten = shelf.differs(from: loaded) || !FileManager.default.fileExists(atPath: file.path)
     }
 
@@ -238,8 +249,13 @@ final class Library {
     }
 
     private func arrange() {
-        let now = (Date().timeIntervalSince1970 * 1_000).rounded()
+        let now = milliseconds()
         for index in shelf.deleted.indices where shelf.deleted[index].deletedAt == nil { shelf.deleted[index].deletedAt = now }
+        for index in shelf.notes.indices {
+            let note = shelf.notes[index]
+            if let touched = note.touched, touched > 0, touched >= note.createdAt { continue }
+            shelf.notes[index].touched = now
+        }
         for (name, site) in shelf.sites { shelf.sites[name]?.style = current(site.style) }
         for name in shelf.sites.keys.sorted() where shelf.sites[name]!.style.isEmpty { shelf.sites[name]!.style = pick(for: name, avoiding: shelf.sites) }
         for index in shelf.notes.indices { shelf.notes[index].style = style(for: shelf.notes[index].url) }
@@ -293,9 +309,18 @@ final class Library {
         return Look(paper: site.look?.paper ?? "#ffffff", accent: accent)
     }
 
+    private func age(of note: Note, at now: Double) -> Double {
+        guard fading, let touched = note.touched else { return 0 }
+        return max(0, (now - touched) / lifetime)
+    }
+
     private func dressed(_ notes: [Note]) -> [Note] {
-        notes.map { note in
+        let now = milliseconds()
+        return notes.map { note in
             var next = note
+            let part: Double = min(age(of: note, at: now), 1.0)
+            let faded: Double = (part * 100).rounded(.down) / 100
+            next.faded = faded > 0 ? faded : nil
             next.site = siteOf(note.url)
             next.look = look(of: next.site!)
             if let group = note.group { next.group?.look = look(of: group.site) }
@@ -352,12 +377,17 @@ final class Library {
                 for at in shelf.notes.indices where pile.contains(where: { $0.id == shelf.notes[at].id }) {
                     shelf.notes[at].x = nil
                     shelf.notes[at].y = nil
-                    if shelf.notes[at].id == same.id { shelf.notes[at].z = top }
+                    if shelf.notes[at].id == same.id {
+                        shelf.notes[at].z = top
+                        shelf.notes[at].touched = milliseconds()
+                    }
                 }
                 return ("duplicate", dressed([shelf.notes.first { $0.id == same.id }!])[0])
             }
-            let note = Note(id: UUID().uuidString.lowercased(), text: saying, url: address, title: String(((title as? String) ?? "").prefix(200)),
-                            createdAt: (Date().timeIntervalSince1970 * 1_000).rounded(), style: chosen)
+            let now = milliseconds()
+            var note = Note(id: UUID().uuidString.lowercased(), text: saying, url: address, title: String(((title as? String) ?? "").prefix(200)),
+                            createdAt: now, style: chosen)
+            note.touched = now
             shelf.notes.append(note)
             return ("saved", dressed([note])[0])
         }
@@ -368,7 +398,25 @@ final class Library {
         let sent = ((text as? String) ?? "").replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         if sent.utf16.count > max(Library.limit, shelf.notes[at].text.utf16.count) { throw Refused(400, "The note is too long.") }
         if sent.isEmpty { throw Refused(400, "The note is empty.") }
-        try change { shelf.notes[at].text = sent }
+        try change {
+            shelf.notes[at].text = sent
+            shelf.notes[at].touched = milliseconds()
+        }
+    }
+
+    func touch(id: Any?) throws {
+        let at = try index(id)
+        try change { shelf.notes[at].touched = milliseconds() }
+    }
+
+    func setFading(_ on: Bool) throws {
+        if on == fading { return }
+        if on {
+            let now = milliseconds()
+            try change { for at in shelf.notes.indices { shelf.notes[at].touched = now } }
+        }
+        fading = on
+        onChange()
     }
 
     private func free(_ name: String, in folder: URL) -> URL {
@@ -433,7 +481,7 @@ final class Library {
         return try trash(ids)
     }
 
-    private func expire() -> Bool {
+    private func forgetDeleted() -> Bool {
         let now = Date().timeIntervalSince1970 * 1_000
         let before = shelf.deleted.count
         shelf.deleted.removeAll { now - ($0.deletedAt ?? 0) >= Library.keptAfterDelete }
@@ -442,13 +490,23 @@ final class Library {
 
     func purge() {
         let before = shelf
-        if !expire() { return }
-        do {
-            try write(shelf)
-            onChange()
-        } catch {
-            shelf = before
+        if forgetDeleted() {
+            do {
+                try write(shelf)
+                onChange()
+            } catch {
+                shelf = before
+            }
         }
+        trashFaded()
+    }
+
+    private func trashFaded() {
+        let now = milliseconds()
+        let inUse = held()
+        let over = shelf.notes.filter { age(of: $0, at: now) >= 1 && !inUse.contains($0.id) }.map(\.id)
+        if over.isEmpty || (try? write(shelf)) == nil { return }
+        _ = try? trash(over)
     }
 
     func place(ids: Any?, x: Any?, y: Any?, onto: Any?) throws {

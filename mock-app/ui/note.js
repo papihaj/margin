@@ -19,6 +19,7 @@ window.show = (notes, compact, tossing) => {
     current = makeRow(top);
   }
   follow(current, top);
+  fade(stage, top);
   const under = ["second", "first"].slice(Math.max(0, 3 - notes.length)).map((name) => {
     const sheet = learnPaper.blank(...lookOf(top));
     sheet.classList.add("under", name);
@@ -55,7 +56,7 @@ stage.addEventListener("pointerdown", (event) => {
   const badge = event.target.closest("#badge");
   if (!badge && (event.target.closest("a, button") || !event.target.closest(".paper"))) return;
   const onWords = current.words.contains(event.target);
-  if (onWords && document.activeElement === current.words) return;
+  if (onWords && document.activeElement === current.words) return touch(current.id);
   event.preventDefault();
   if (!badge && document.activeElement === current.words) current.words.blur();
   press = { x: event.screenX, y: event.screenY, at: [event.clientX, event.clientY], badge: Boolean(badge), onWords, alone: event.altKey && !badge };
@@ -74,11 +75,15 @@ addEventListener("pointerup", async () => {
   if (badge) {
     await save(current);
     await api("/api/notes/flip", { id: current.id }).then(changed, () => {});
-  } else if (onWords) {
-    current.words.focus();
-    const range = document.caretRangeFromPoint?.(...at);
-    if (range) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.startContainer, range.startOffset);
+  } else {
+    if (onWords) {
+      current.words.focus();
+      const range = document.caretRangeFromPoint?.(...at);
+      if (range) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.startContainer, range.startOffset);
+    }
+    await touch(current.id);
   }
 });
+stage.addEventListener("click", (event) => { if (current && event.target.closest(".link")) touch(current.id); });
 addEventListener("pagehide", () => { if (current) save(current, { keepalive: true }); });
 window.flush = () => (current ? current.leaving ?? save(current) : null);

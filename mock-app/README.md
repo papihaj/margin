@@ -28,6 +28,7 @@ Build first. The tests need Node.js 20 or later.
 The browser tests need Playwright. Set `PLAYWRIGHT` to its folder if `import "playwright"` does not resolve.
 
 These variables point a test copy somewhere else: `MARGIN_PORT`, `MARGIN_DATA`, `MARGIN_EXTENSION_DIR`, `MARGIN_SETTINGS`.
+`MARGIN_TEST_WEEK` sets how many milliseconds a note lasts. It works only when `MARGIN_TEST_DIR` is set.
 `Margin --serve` runs only the service.
 
 `extension/build-firefox.mjs` builds a Firefox version. It is untested and not part of the download.

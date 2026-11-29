@@ -69,7 +69,13 @@ list.addEventListener("mousedown", (event) => {
   if (!picked.delete(id)) picked.add(id);
   paint();
 });
-list.addEventListener("click", (event) => { if (event.metaKey || event.ctrlKey) event.preventDefault(); });
+list.addEventListener("click", (event) => {
+  if (event.metaKey || event.ctrlKey) return event.preventDefault();
+  const sheet = event.target.closest(".paper");
+  if (!sheet || event.target.closest("button")) return;
+  const [id] = [...rows].find(([, row]) => row.sheet === sheet);
+  touch(id).then(load);
+});
 
 function filter() {
   const flat = (text) => text.replace(/\s+/g, " ").toLowerCase();
@@ -136,6 +142,7 @@ function show(notes) {
       list.insertBefore(row.sheet, list.children[index] ?? null);
     }
     follow(row, note);
+    fade(row.sheet, note);
   });
 }
 
@@ -223,10 +230,10 @@ function open(name) {
 for (const button of document.querySelectorAll("nav button")) button.addEventListener("click", () => open(button.dataset.tab));
 
 const send = (message) => native?.postMessage(message);
-const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false, toss: false };
+const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false, toss: false, fading: true };
 window.setState = (next) => {
   Object.assign(state, next);
-  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact], ["toss", state.toss]]) {
+  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact], ["toss", state.toss], ["fading", state.fading]]) {
     document.getElementById(id).setAttribute("aria-checked", String(on));
   }
   for (const button of document.querySelectorAll("#size button")) button.setAttribute("aria-pressed", String(button.dataset.size === state.size));

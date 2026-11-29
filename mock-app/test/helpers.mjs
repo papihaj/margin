@@ -20,7 +20,7 @@ export function apart(into) {
 
 export function start({ data, port = 0, args = ["--serve"], env = {}, program = binary }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { env: { ...process.env, MARGIN_PORT: String(port), MARGIN_DATA: data, MARGIN_EXTENSION_DIR: env.MARGIN_EXTENSION_DIR ?? join(data, "extension"), ...env } });
+    const child = spawn(program, args, { env: { ...process.env, MARGIN_PORT: String(port), MARGIN_DATA: data, MARGIN_SETTINGS: "local.margin.test.unset", MARGIN_EXTENSION_DIR: env.MARGIN_EXTENSION_DIR ?? join(data, "extension"), ...env } });
     let out = "";
     let errors = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`did not start. ${errors}`)); }, 15_000);

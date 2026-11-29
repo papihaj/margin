@@ -9,7 +9,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #stage .under.first { translate: 6px -6px; rotate: calc(3.5deg * var(--lean, 1)); }
 #stage .under.second { translate: -6px 4px; rotate: calc(-4deg * var(--lean, 1)); }
 #badge { position: absolute; z-index: 2; left: 10px; top: 12px; min-width: 19px; height: 19px; padding: 0 5px; border: 1.5px solid var(--accent); border-radius: 5px; background: var(--paper); color: var(--ink); font: 600 10px/16px "Avenir Next", Avenir, sans-serif; cursor: pointer; }
-.corner, .edge { position: absolute; background: rgba(0, 0, 0, .004); }
+.corner, .edge { position: absolute; background: rgba(0, 0, 0, .012); }
 .corner { width: 14px; height: 14px; }
 .edge.l, .edge.r { top: 30px; bottom: 34px; width: 8px; cursor: ew-resize; }
 .edge.t, .edge.b { left: 28px; right: 28px; height: 8px; cursor: ns-resize; }

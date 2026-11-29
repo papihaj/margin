@@ -9,6 +9,8 @@ async function api(path, body, options = {}) {
   return response.json();
 }
 const changed = () => native?.postMessage({ cmd: "changed" });
+const touch = (id) => api("/api/notes/touch", { id }).then(changed, () => {});
+const fade = (element, note) => element.style.setProperty("--faded", note.faded ?? 0);
 
 const LIMIT = 2000;
 const draftKey = (id) => `note:${id}`;
@@ -72,7 +74,9 @@ function makeRow(note) {
     clearTimeout(row.timer);
     row.timer = setTimeout(() => save(row), 500);
   });
+  words.addEventListener("focus", () => native?.postMessage({ cmd: "typing", id: note.id }));
   words.addEventListener("blur", () => {
+    native?.postMessage({ cmd: "typing", id: "" });
     if (typed(row)) return save(row);
     if (!document.hasFocus()) return;
     words.textContent = row.saved;

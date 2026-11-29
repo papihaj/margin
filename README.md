@@ -75,6 +75,7 @@ Keep the **Margin Extension** folder where it is, because your browser uses it.
 | Resize a note | Drag one of its corners |
 | Make a note wider or taller | Drag one of its sides |
 | Delete a note | Click ✕. It goes to your Mac's Trash |
+| Keep a note another week | Click or edit it. Otherwise it fades over a week, then goes to your Mac's Trash. You can turn this off in Settings |
 | Group notes | Drop one right on top of another |
 | Hide or show your notes | Press ⌃ ⌥ L |
 | See all your notes | Press ⌃ ⌥ N |

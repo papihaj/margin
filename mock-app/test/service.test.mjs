@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdirSync, symlinkSync, lstatSync, readdirSync, renameSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, symlinkSync, lstatSync, readdirSync, renameSync, statSync, chmodSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { start, client, folder, remove, types, wait } from "./helpers.mjs";
@@ -252,7 +253,7 @@ test("groups notes dropped onto each other, moves them together and takes them a
 
 test("loads a notes file without a width or height, and leaves it alone", async () => {
   await app.stop();
-  const note = { id: "a", text: "a", url: "https://one.com", title: "", createdAt: 1, style: "fold", x: 5, y: 600, z: 0, scale: 1.5 };
+  const note = { id: "a", text: "a", url: "https://one.com", title: "", createdAt: 1, touched: Date.now(), style: "fold", x: 5, y: 600, z: 0, scale: 1.5 };
   writeFileSync(file(), JSON.stringify({ version: 1, notes: [note], deleted: [], sites: { "one.com": { style: "fold" } } }));
   const before = statSync(file()).ino;
   await open();
@@ -531,4 +532,151 @@ test("tells the window which website each note belongs to", async () => {
 test("previews the paper a new site will get", async () => {
   const preview = await api.call(`/api/style?url=${encodeURIComponent("https://new.com/page")}`);
   assert.equal((await api.add("x", "https://new.com/page")).note.style, preview.style);
+});
+
+const WEEK = 600_000;
+const aged = (id, age, extra = {}) => ({ id, text: `${id} words`, url: `https://one.com/${id}`, createdAt: 1, touched: Date.now() - age, ...extra });
+const reopen = async (notes, env = {}) => {
+  await app.stop();
+  if (notes) writeFileSync(file(), JSON.stringify({ version: 1, notes }));
+  app = await start({ data, env: { MARGIN_TEST_DIR: data, MARGIN_TEST_WEEK: String(WEEK), ...env } });
+  api = client(app.address);
+};
+const trashed = () => { try { return readdirSync(bin()); } catch { return []; } };
+const ids = () => stored().notes.map((n) => n.id);
+const eventually = async (check, message) => {
+  for (let tries = 0; tries < 80; tries++) {
+    if (check()) return;
+    await wait(100);
+  }
+  assert.fail(message);
+};
+
+test("notes saved by version 1.1.0 start their week at the update, and keep everything", async () => {
+  await app.stop();
+  const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const group = { id: "g", style: "fold", site: "one.com" };
+  const notes = [
+    { id: "a", text: "first\nline", url: "https://one.com/a", title: "A", createdAt: monthAgo, style: "fold", x: 5, y: 600, z: 1, scale: 1.5, group },
+    { id: "b", text: "second", url: "https://one.com/b", title: "B", createdAt: monthAgo, style: "fold", x: 5, y: 600, z: 0, scale: 1.5, group },
+    { id: "c", text: "third", url: "https://two.com", title: "", createdAt: monthAgo, style: "receipt", z: 0 },
+  ];
+  const sites = { "one.com": { style: "fold", look: { paper: "#ffffff", accent: "#ff8800" } }, "two.com": { style: "receipt", accent: "#112233" } };
+  writeFileSync(file(), JSON.stringify({ version: 1, notes, deleted: [], sites }));
+  const before = Date.now();
+  await open();
+  const saved = stored();
+  assert.deepEqual(saved.notes.map(({ touched, ...rest }) => rest), notes);
+  assert.deepEqual(saved.sites, sites);
+  assert.ok(saved.notes.every((n) => n.touched >= before && n.touched <= Date.now()));
+  assert.ok((await api.all()).notes.every((n) => n.faded === undefined));
+  await app.stop();
+  await open();
+  assert.deepEqual(stored().notes, saved.notes);
+  assert.deepEqual(trashed(), []);
+});
+
+test("a missing or impossible time never expires a note early", async () => {
+  const created = Date.now() - 90_000_000;
+  const note = (id, extra) => ({ id, text: id, url: `https://one.com/${id}`, createdAt: created, ...extra });
+  const future = Date.now() + 90_000_000;
+  await reopen([note("none"), note("zero", { touched: 0 }), note("negative", { touched: -5 }), note("word", { touched: "soon" }), note("null", { touched: null }),
+    note("seconds", { touched: Math.round(Date.now() / 1000) }), note("future", { touched: future }), note("old", { touched: Date.now() - WEEK - 1000 })]);
+  const { notes } = await api.all();
+  assert.deepEqual(notes.map((n) => n.id), ["none", "zero", "negative", "word", "null", "seconds", "future"]);
+  assert.ok(notes.every((n) => n.faded === undefined), JSON.stringify(notes.map((n) => n.faded)));
+  assert.equal(notes.at(-1).touched, future);
+  assert.deepEqual(trashed(), ["Margin note - old.txt"]);
+});
+
+test("a note fades over its week, then moves to the Trash when Margin opens", async () => {
+  await reopen([aged("new", 0), aged("half", WEEK / 2), aged("nearly", WEEK - 5000), aged("over", WEEK + 1000)]);
+  assert.deepEqual(ids(), ["new", "half", "nearly"]);
+  assert.deepEqual(trashed(), ["Margin note - over words.txt"]);
+  assert.equal(readFileSync(join(bin(), "Margin note - over words.txt"), "utf8"), "over words\n\nhttps://one.com/over\n");
+  const faded = (await api.all()).notes.map((n) => n.faded ?? 0);
+  assert.equal(faded[0], 0);
+  assert.ok(faded[1] >= 0.5 && faded[1] <= 0.52, `${faded}`);
+  assert.ok(faded[2] >= 0.98 && faded[2] < 1, `${faded}`);
+});
+
+test("old notes move to the Trash while Margin keeps running", async () => {
+  await reopen([], { MARGIN_TEST_WEEK: "1500" });
+  const a = (await api.add("short lived")).note;
+  assert.deepEqual(ids(), [a.id]);
+  await eventually(() => ids().length === 0, "still there");
+  assert.deepEqual(trashed(), ["Margin note - short lived.txt"]);
+});
+
+test("editing, clicking or saving again starts a new week, and moving or flipping does not", async () => {
+  await reopen([aged("edited", WEEK / 2), aged("clicked", WEEK / 2), aged("saved", WEEK / 2), aged("moved", WEEK / 2), aged("under", WEEK / 2)]);
+  const touched = () => Object.fromEntries(stored().notes.map((n) => [n.id, n.touched]));
+  const before = touched();
+  await api.place(["moved"], null, 5, 500);
+  await api.place(["under"], "moved");
+  await api.call("/api/notes/flip", { id: "under" });
+  await api.call("/api/sites/customize", { site: "one.com", accent: "#123456" });
+  await api.place(["under"], null, 90, 500);
+  assert.deepEqual(touched(), before);
+  const start = Date.now();
+  assert.equal((await api.request("/api/notes/update", { id: "edited", text: "changed" })).status, 200);
+  assert.equal((await api.request("/api/notes/touch", { id: "clicked" })).status, 200);
+  assert.equal((await api.add("saved words", "https://one.com/saved")).status, "duplicate");
+  const after = touched();
+  for (const id of ["edited", "clicked", "saved"]) assert.ok(after[id] >= start, id);
+  for (const id of ["moved", "under"]) assert.equal(after[id], before[id], id);
+  assert.deepEqual((await api.all()).notes.map((n) => n.faded ?? 0).slice(0, 3), [0, 0, 0]);
+  assert.equal((await api.request("/api/notes/touch", { id: "no" })).status, 404);
+});
+
+test("keeps an old note while the Trash cannot be used", async () => {
+  await app.stop();
+  writeFileSync(bin(), "not a folder");
+  await reopen([aged("stay", WEEK + 1000)]);
+  assert.deepEqual((await api.all()).notes.map((n) => n.id), ["stay"]);
+  assert.deepEqual(ids(), ["stay"]);
+  assert.deepEqual(readdirSync(join(data, "Trashed")), []);
+  remove(bin());
+  await api.all();
+  assert.deepEqual(ids(), []);
+  assert.equal(trashed().length, 1);
+});
+
+test("does not fill the Trash while the notes file cannot be written", async () => {
+  const elsewhere = folder();
+  await reopen([], { MARGIN_TEST_WEEK: "1000", MARGIN_TRASH: elsewhere });
+  await api.add("stuck");
+  chmodSync(data, 0o500);
+  try {
+    await wait(1800);
+    assert.equal((await api.all()).notes.length, 1);
+    assert.deepEqual(readdirSync(elsewhere), []);
+  } finally {
+    chmodSync(data, 0o700);
+  }
+  await eventually(() => ids().length === 0, "still there");
+  assert.deepEqual(readdirSync(elsewhere), ["Margin note - stuck.txt"]);
+  remove(elsewhere);
+});
+
+test("the week cannot be shortened outside a test", async () => {
+  await app.stop();
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [aged("kept", 6 * 24 * 60 * 60 * 1000), aged("gone", 8 * 24 * 60 * 60 * 1000)] }));
+  app = await start({ data, env: { MARGIN_TEST_WEEK: "1" } });
+  api = client(app.address);
+  await wait(500);
+  assert.deepEqual((await api.all()).notes.map((n) => n.id), ["kept"]);
+});
+
+test("with fading switched off, nothing fades or moves to the Trash", async () => {
+  const suite = `local.margin.test.off.${process.pid}`;
+  execFileSync("defaults", ["write", suite, "fading", "-bool", "false"]);
+  try {
+    await reopen([aged("half", WEEK / 2), aged("over", WEEK * 3)], { MARGIN_SETTINGS: suite });
+    const { notes } = await api.all();
+    assert.deepEqual(notes.map((n) => [n.id, n.faded]), [["half", undefined], ["over", undefined]]);
+    assert.deepEqual(trashed(), []);
+  } finally {
+    execFileSync("defaults", ["delete", suite]);
+  }
 });

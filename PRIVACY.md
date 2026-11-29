@@ -1,6 +1,6 @@
 # Margin privacy policy
 
-Last updated: 28 November 2026
+Last updated: 29 November 2026
 
 This covers the Margin browser extension and the Margin app for Mac.
 
@@ -39,8 +39,15 @@ run Margin at a time, and a browser in another account would save to that one.
 
 ## How long it is kept
 
-A note stays until you delete it. A deleted note is saved as a small text file in
-your Mac's Trash, with its link, and stays there until you empty the Trash.
+A note fades over a week and then moves to your Mac's Trash. Clicking it, editing
+it or saving the same words from the same page again starts a new week. Margin
+checks for notes to move only while it is running, so an older note moves the next
+time you open Margin. You can turn fading off under **Settings** in the Margin
+window, and then a note stays until you delete it.
+
+A note you delete, or one that has faded, is saved as a small text file in your
+Mac's Trash, with its link, and stays there until you empty the Trash. Notes that
+leave together share one file.
 
 To remove everything, quit Margin, remove the extension from your browser, delete
 the app, delete the `Margin Extension` folder in your home folder, and delete
