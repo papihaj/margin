@@ -862,6 +862,18 @@ const noteScreen = async (words) => {
 };
 const has = async (id) => (await notes()).some((n) => n.id === id);
 
+test("note text that looks like code is shown as plain words and never runs", async () => {
+  const words = '<img src=x onerror="window.ran=true"><script>window.ran=true</script>';
+  await noteScreen(words);
+  await wait(500);
+  assert.equal(await page.locator("#stage .words").textContent(), words);
+  assert.equal(await page.locator("#stage .words *").count(), 0);
+  await openWindow();
+  assert.equal(await page.locator("#notes .words", { hasText: "onerror" }).textContent(), words);
+  assert.equal(await page.locator("#notes .words *").count(), 0);
+  assert.equal(await page.evaluate(() => Boolean(window.ran)), false);
+});
+
 test("the cross crumples a desktop note, then deletes it", async () => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const made = await noteScreen("crumple me");
