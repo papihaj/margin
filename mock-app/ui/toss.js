@@ -32,13 +32,17 @@ window.crumple = async (sheet, id) => {
 
   stage.style.pointerEvents = "none";
 
+  const wide = sheet.offsetWidth / 198 || 1;
+  const tall = sheet.offsetHeight / 198 || 1;
+  const shrink = (size, progress) => `scale(${size / wide ** progress}, ${size / tall ** progress})`;
+
   const play = (node, frames, options) => node.animate(frames, { fill: "forwards", ...options });
   const running = [
     play(sheet, [
       { clipPath: flat, transform: "none", offset: 0 },
-      { clipPath: around(58, 9), transform: "rotate(-9deg) scale(.74)", offset: 0.45 },
-      { clipPath: around(46, 8), transform: "rotate(16deg) scale(.46)", offset: 0.75 },
-      { clipPath: around(43, 5), transform: "rotate(48deg) scale(.31)", offset: 1 },
+      { clipPath: around(58, 9), transform: `rotate(-9deg) ${shrink(0.74, 0.45)}`, offset: 0.45 },
+      { clipPath: around(46, 8), transform: `rotate(16deg) ${shrink(0.46, 0.75)}`, offset: 0.75 },
+      { clipPath: around(43, 5), transform: `rotate(48deg) ${shrink(0.31, 1)}`, offset: 1 },
     ], { duration: 430, easing: "ease-in" }),
     play(creases, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 }),
   ];

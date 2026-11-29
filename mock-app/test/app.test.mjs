@@ -318,6 +318,140 @@ test("a note can be resized, within limits, and keeps its size", async () => {
   await tell({ cmd: "resize", id: first.id, scale: 1 });
 });
 
+const edges = (k) => ({ side: Math.round(18 * k), end: Math.round(20 * k) });
+const sizeOf = (k, wide = 1, tall = 1) => [Math.round((36 + 198 * wide) * k), Math.round((40 + 198 * tall) * k)];
+const measure = "(() => { const paper = document.querySelector('#stage .paper:not(.under)'); const words = paper.querySelector('.words'); return [paper.offsetWidth, paper.offsetHeight, words.offsetWidth, getComputedStyle(words).fontSize, getComputedStyle(paper).transform]; })()";
+const centre = async (id, dx = 0, dy = 0) => {
+  const [x, y, w, h] = (await look()).screen[0];
+  await tell({ cmd: "drag", id, x: Math.round(x + w / 2 + dx), y: Math.round(y + h / 2 + dy) });
+  await wait(300);
+};
+const near = (actual, expected, message) => assert.ok(actual.length === expected.length && actual.every((value, i) => Math.abs(value - expected[i]) <= 1), `${message}: ${actual} is not ${expected}`);
+
+test("dragging a side changes only the width or the height, and the opposite side stays", async () => {
+  const [first] = (await api.all()).notes;
+  await shows(first.id, first.text);
+  await settings();
+  await inWindow(`(document.querySelector('#size [data-size="medium"]').click(), true)`);
+  await until(async () => windowOf(await look(), first.id)?.frame[2] === 234, "medium");
+  await centre(first.id, -300, -200);
+  const frame = async () => windowOf(await look(), first.id).frame;
+  const pull = async (grip, x, y) => {
+    await tell({ cmd: "pull", id: first.id, grip, x, y });
+    await wait(300);
+    return frame();
+  };
+  const [x, y, w, h] = await frame();
+  assert.deepEqual([w, h], [234, 238]);
+  const [, , squareWords] = await until(() => inNote(first.id, measure), "square paper");
+
+  near(await pull("r", 99, 55), [x, y, w + 99, h], "right side");
+  await until(async () => (await inNote(first.id, measure))?.[0] === 297, "wider paper");
+  const [width, height, wordsWidth, font, transform] = await inNote(first.id, measure);
+  assert.deepEqual([width, height, font, transform], [297, 198, "13px", "none"]);
+  assert.equal(wordsWidth - squareWords, 99);
+
+  near(await pull("b", 70, -99), [x, y - 99, w + 99, h + 99], "bottom");
+  near(await pull("l", -40, 33), [x - 40, y - 99, w + 139, h + 99], "left side");
+  near(await pull("t", 12, 20), [x - 40, y - 99, w + 139, h + 119], "top");
+  await until(async () => (await inNote(first.id, measure))?.[1] === 317, "taller paper");
+
+  for (const [grip, js] of [["l", "[18, 20 + p.offsetHeight / 2]"], ["r", "[18 + p.offsetWidth, 20 + p.offsetHeight / 2]"], ["t", "[18 + p.offsetWidth / 2, 20]"], ["b", "[18 + p.offsetWidth / 2, 20 + p.offsetHeight]"], ["br", "[16 + p.offsetWidth, 18 + p.offsetHeight]"], ["tr", "[16 + p.offsetWidth, 20]"], ["bl", "[19, 18 + p.offsetHeight]"], ["tl", "[10, 12]"]]) {
+    assert.equal(await inNote(first.id, `(() => { const p = document.querySelector('#stage .paper:not(.under)'); return document.elementFromPoint(...${js})?.classList[1] ?? 'nothing'; })()`), grip);
+  }
+
+  const saved = (await api.all()).notes.find((n) => n.id === first.id);
+  near([saved.wide * 198, saved.tall * 198, saved.scale], [337, 317, 1], "saved");
+  const kept = await frame();
+  await app.stop();
+  await open();
+  await until(async () => String(windowOf(await look(), first.id)?.frame) === String(kept), "kept after restart");
+  await until(async () => (await inNote(first.id, measure))?.[0] === 337, "shape after restart");
+});
+
+test("a corner keeps the shape, and a side stops at the limits", async () => {
+  const [first] = (await api.all()).notes;
+  await shows(first.id, first.text);
+  const stored = async () => (await api.all()).notes.find((n) => n.id === first.id);
+  const frame = async () => windowOf(await look(), first.id).frame;
+  const pull = async (grip, x, y) => {
+    await tell({ cmd: "pull", id: first.id, grip, x, y });
+    await wait(300);
+  };
+  const before = await stored();
+  const [x, y, w, h] = await frame();
+  await pull("br", w / 5, -h / 5);
+  const bigger = await stored();
+  assert.ok(Math.abs(bigger.scale - 1.2) < 0.01, `${bigger.scale}`);
+  assert.deepEqual([bigger.wide, bigger.tall], [before.wide, before.tall]);
+  const grown = await frame();
+  near(grown.slice(2), sizeOf(bigger.scale, bigger.wide, bigger.tall), "same shape, bigger");
+  near([grown[0], grown[1] + grown[3]], [x + edges(1).side - edges(1.2).side, y + h - edges(1).end + edges(1.2).end], "top left paper corner stays");
+
+  await pull("br", -w / 5, h / 5);
+  await pull("r", -5000, 0);
+  await pull("b", 0, 5000);
+  const small = await stored();
+  assert.deepEqual([small.wide, small.tall], [0.8, 0.8]);
+  near((await frame()).slice(2), sizeOf(small.scale, 0.8, 0.8), "smallest");
+  await pull("r", 5000, 0);
+  assert.equal((await stored()).wide, 2);
+  const { screen } = await look();
+  await pull("b", 0, -5000);
+  const [fx, fy, fw, fh] = await frame();
+  const k = (await stored()).scale;
+  assert.ok(screen.some(([sx, sy, sw, sh]) => fx + edges(k).side >= sx - 1 && fy + edges(k).end >= sy - 1 && fx + fw - edges(k).side <= sx + sw + 1 && fy + fh - edges(k).end <= sy + sh + 1), `${[fx, fy, fw, fh]} in ${screen}`);
+});
+
+test("wide and tall notes gather without overlap, pile together and fly to the Trash", async () => {
+  await api.call("/api/notes/delete-many", { ids: (await api.all()).notes.map((n) => n.id) });
+  const made = [];
+  for (const name of ["wide", "tall", "plain"]) made.push((await api.add(`${name} note`, `https://${name}.example`)).note);
+  const [wideNote, tallNote, plain] = made;
+  for (const note of made) await shows(note.id, note.text);
+  await centre(wideNote.id, -450, 0);
+  await centre(tallNote.id, 150, 0);
+  await centre(plain.id, 150, -300);
+  await tell({ cmd: "pull", id: wideNote.id, grip: "r", x: 180, y: 0 });
+  await tell({ cmd: "pull", id: tallNote.id, grip: "b", x: 0, y: -150 });
+  await tell({ cmd: "gather" });
+  await wait(600);
+  const { windows, screen } = await look();
+  const papers = windows.map(({ frame: [x, y, w, h] }) => [x + 18, y + 20, x + w - 18, y + h - 20]);
+  assert.equal(papers.length, 3);
+  for (const [i, p] of papers.entries()) {
+    assert.ok(screen.some(([sx, sy, sw, sh]) => p[0] >= sx - 1 && p[1] >= sy - 1 && p[2] <= sx + sw + 1 && p[3] <= sy + sh + 1), `on screen ${p}`);
+    for (const q of papers.slice(i + 1)) assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], `${p} overlaps ${q}`);
+  }
+
+  await centre(wideNote.id, -450, 0);
+  await centre(plain.id, 150, 0);
+  const under = windowOf(await look(), wideNote.id).frame;
+  const moving = windowOf(await look(), plain.id).frame;
+  await tell({ cmd: "drag", id: plain.id, x: under[0] + (under[2] - moving[2]) / 2 + 8, y: under[1] + (under[3] - moving[3]) / 2 - 8 });
+  await until(async () => (await look()).windows.length === 2, "piled");
+  await wait(300);
+  const pile = windowOf(await look(), plain.id);
+  assert.deepEqual(pile.frame, under);
+  const notes = (await api.all()).notes;
+  assert.equal(notes.find((n) => n.id === plain.id).wide, notes.find((n) => n.id === wideNote.id).wide);
+  await until(async () => (await inNote(plain.id, measure))?.[0] > 350, "pile page is wide");
+
+  await tell({ cmd: "drag", id: plain.id, x: under[0] + 450, y: under[1], whole: false });
+  await until(async () => (await look()).windows.length === 3, "taken out");
+  assert.deepEqual(windowOf(await look(), plain.id).frame.slice(2), under.slice(2));
+
+  await settings();
+  const on = () => inWindow("document.getElementById('toss').getAttribute('aria-checked')");
+  if ((await on()) !== "true") await inWindow("(document.getElementById('toss').click(), true)");
+  await until(async () => (await inNote(tallNote.id, "window.tossing")) === true, "switched on");
+  const before = (await look()).landed.length;
+  await inNote(tallNote.id, "(document.querySelector('#stage .delete').click(), true)");
+  await until(async () => (await look()).landed.length === before + 1, "landed");
+  assert.ok(!(await api.all()).notes.some((n) => n.id === tallNote.id));
+  await inWindow("(document.getElementById('toss').click(), true)");
+});
+
 test("compact text applies to the notes on screen", async () => {
   const [first] = (await api.all()).notes;
   await shows(first.id, first.text);

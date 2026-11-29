@@ -73,6 +73,7 @@ Keep the **Margin Extension** folder where it is, because your browser uses it.
 | Edit a note | Click its words on your screen and type |
 | Write your own note | Hold ⌘ and double-click a blank spot on a web page, type, then press Return or click elsewhere |
 | Resize a note | Drag one of its corners |
+| Make a note wider or taller | Drag one of its sides |
 | Delete a note | Click ✕. It goes to your Mac's Trash |
 | Group notes | Drop one right on top of another |
 | Hide or show your notes | Press ⌃ ⌥ L |

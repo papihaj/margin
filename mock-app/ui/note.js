@@ -2,6 +2,13 @@ const stage = document.getElementById("stage");
 let current = null;
 let press = null;
 
+window.reshape = (wide, tall) => {
+  stage.style.setProperty("--wider", `${198 * (wide - 1)}px`);
+  stage.style.setProperty("--taller", `${198 * (tall - 1)}px`);
+  stage.style.setProperty("--lean", 1 / Math.max(1, wide, tall));
+  stage.classList.toggle("stretched", wide !== 1 || tall !== 1);
+};
+
 window.show = (notes, compact, tossing) => {
   document.body.classList.toggle("compact", Boolean(compact));
   window.tossing = tossing;
@@ -24,7 +31,12 @@ window.show = (notes, compact, tossing) => {
   [...stage.children].forEach((child) => { if (child !== keep) child.remove(); });
   if (!keep.isConnected) stage.append(keep);
   keep.before(...under);
-  stage.append(...["tl", "tr", "bl", "br"].map((corner) => Object.assign(document.createElement("span"), { className: `corner ${corner}`, title: "Drag to resize" })));
+  const grip = (kind, name, title) => Object.assign(document.createElement("span"), { className: `${kind} ${name}`, title });
+  stage.append(
+    ...["l", "r"].map((side) => grip("edge", side, "Drag to change the width")),
+    ...["t", "b"].map((side) => grip("edge", side, "Drag to change the height")),
+    ...["tl", "tr", "bl", "br"].map((corner) => grip("corner", corner, "Drag to resize")),
+  );
   if (!badge) return;
   const paint = getComputedStyle(keep);
   for (const name of ["--paper", "--ink", "--accent"]) badge.style.setProperty(name, paint.getPropertyValue(name));
@@ -33,11 +45,11 @@ window.show = (notes, compact, tossing) => {
 
 stage.addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || !current) return;
-  const corner = event.target.closest(".corner");
-  if (corner) {
+  const grip = event.target.closest(".corner, .edge");
+  if (grip) {
     event.preventDefault();
     document.activeElement?.blur();
-    native?.postMessage({ cmd: "resize", corner: corner.classList[1] });
+    native?.postMessage({ cmd: "resize", grip: grip.classList[1] });
     return;
   }
   const badge = event.target.closest("#badge");

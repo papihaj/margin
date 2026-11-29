@@ -25,6 +25,22 @@ struct Group: Codable, Equatable {
     }
 }
 
+struct Shape: Equatable {
+    static let scales = 0.7...2.0
+    static let stretches = 0.8...2.0
+    static func clamp(_ value: Double, to limits: ClosedRange<Double>) -> Double { min(max(value, limits.lowerBound), limits.upperBound) }
+
+    let scale: Double
+    let wide: Double
+    let tall: Double
+
+    init(scale: Double? = nil, wide: Double? = nil, tall: Double? = nil) {
+        self.scale = Shape.clamp(scale ?? 1, to: Shape.scales)
+        self.wide = Shape.clamp(wide ?? 1, to: Shape.stretches)
+        self.tall = Shape.clamp(tall ?? 1, to: Shape.stretches)
+    }
+}
+
 struct Note: Codable, Equatable {
     var id: String
     var text: String
@@ -36,6 +52,8 @@ struct Note: Codable, Equatable {
     var y: Double?
     var z: Int
     var scale: Double?
+    var wide: Double?
+    var tall: Double?
     var group: Group?
     var look: Look?
     var deletedAt: Double?
@@ -51,6 +69,8 @@ struct Note: Codable, Equatable {
         z = 0
     }
 
+    var shape: Shape { Shape(scale: scale, wide: wide, tall: tall) }
+
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
@@ -62,7 +82,9 @@ struct Note: Codable, Equatable {
         x = try? values.decode(Double.self, forKey: .x)
         y = try? values.decode(Double.self, forKey: .y)
         z = max(-1_000_000_000, min(1_000_000_000, (try? values.decode(Int.self, forKey: .z)) ?? 0))
-        scale = (try? values.decode(Double.self, forKey: .scale)).map(Library.sized)
+        scale = (try? values.decode(Double.self, forKey: .scale)).map { Shape.clamp($0, to: Shape.scales) }
+        wide = (try? values.decode(Double.self, forKey: .wide)).map { Shape.clamp($0, to: Shape.stretches) }
+        tall = (try? values.decode(Double.self, forKey: .tall)).map { Shape.clamp($0, to: Shape.stretches) }
         group = try? values.decode(Group.self, forKey: .group)
         deletedAt = try? values.decode(Double.self, forKey: .deletedAt)
     }
@@ -168,8 +190,6 @@ final class Library {
     static let limit = 2_000
     static let longestAddress = 8_000
     static let keptAfterDelete: Double = 24 * 60 * 60 * 1_000
-    static let scales = 0.7...2.0
-    static func sized(_ scale: Double) -> Double { min(max(scale, scales.lowerBound), scales.upperBound) }
     private static let renamed = ["yellow": "fold", "pink": "washi", "pass": "boarding", "mint": "pin"]
 
     let file: URL
@@ -221,7 +241,7 @@ final class Library {
         let now = (Date().timeIntervalSince1970 * 1_000).rounded()
         for index in shelf.deleted.indices where shelf.deleted[index].deletedAt == nil { shelf.deleted[index].deletedAt = now }
         for (name, site) in shelf.sites { shelf.sites[name]?.style = current(site.style) }
-        for name in shelf.sites.keys.sorted() where shelf.sites[name]!.style.isEmpty { shelf.sites[name]!.style = pick(avoiding: shelf.sites) }
+        for name in shelf.sites.keys.sorted() where shelf.sites[name]!.style.isEmpty { shelf.sites[name]!.style = pick(for: name, avoiding: shelf.sites) }
         for index in shelf.notes.indices { shelf.notes[index].style = style(for: shelf.notes[index].url) }
         for index in shelf.deleted.indices { shelf.deleted[index].style = style(for: shelf.deleted[index].url) }
         for index in shelf.notes.indices {
@@ -232,15 +252,17 @@ final class Library {
         }
     }
 
-    private func pick(avoiding sites: [String: Site]) -> String {
-        let used = sites.values.map(\.style)
-        return papers.everyday.min { a, b in used.filter { $0 == a }.count < used.filter { $0 == b }.count } ?? "fold"
+    private func pick(for name: String, avoiding sites: [String: Site]) -> String {
+        let used = Dictionary(sites.values.map { ($0.style, 1) }, uniquingKeysWith: +)
+        let fewest = papers.everyday.map { used[$0, default: 0] }.min()
+        let free = papers.everyday.filter { used[$0, default: 0] == fewest }
+        return free.min { "\(name) \($0)".hashValue < "\(name) \($1)".hashValue } ?? "fold"
     }
 
     private func style(for url: String) -> String {
         let name = siteOf(url)
         if let site = shelf.sites[name] { return site.style }
-        let chosen = pick(avoiding: shelf.sites)
+        let chosen = pick(for: name, avoiding: shelf.sites)
         shelf.sites[name] = Site(style: chosen)
         return chosen
     }
@@ -452,6 +474,8 @@ final class Library {
                     let at = try index(note.id)
                     shelf.notes[at].group = group
                     shelf.notes[at].scale = target.scale
+                    shelf.notes[at].wide = target.wide
+                    shelf.notes[at].tall = target.tall
                     shelf.notes[at].x = x
                     shelf.notes[at].y = y
                 }
@@ -468,12 +492,14 @@ final class Library {
         }
     }
 
-    func resize(ids: [String], scale: Double, x: Double, y: Double) throws {
+    func resize(ids: [String], shape: Shape, x: Double, y: Double) throws {
         let chosen = Set(ids)
-        guard scale.isFinite, x.isFinite, y.isFinite else { return }
+        guard x.isFinite, y.isFinite else { return }
         try change {
             for at in shelf.notes.indices where chosen.contains(shelf.notes[at].id) {
-                shelf.notes[at].scale = Library.sized(scale)
+                shelf.notes[at].scale = shape.scale
+                shelf.notes[at].wide = shape.wide == 1 ? nil : shape.wide
+                shelf.notes[at].tall = shape.tall == 1 ? nil : shape.tall
                 shelf.notes[at].x = x
                 shelf.notes[at].y = y
             }
@@ -504,6 +530,6 @@ final class Library {
 
     func preview(url: String) -> (style: String, look: Look?) {
         let name = siteOf(url)
-        return (shelf.sites[name]?.style ?? pick(avoiding: shelf.sites), look(of: name))
+        return (shelf.sites[name]?.style ?? pick(for: name, avoiding: shelf.sites), look(of: name))
     }
 }

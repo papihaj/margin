@@ -162,6 +162,19 @@ test("uses every paper before repeating one", async () => {
   assert.equal(new Set(notes.map((n) => n.style)).size, everyday.length);
 });
 
+test("new websites get designs in a random order", async () => {
+  const designs = async () => {
+    for (let i = 0; i < 10; i++) await api.add("x", `https://site${i}.com`);
+    return (await api.all()).notes.map((n) => n.style).join();
+  };
+  const first = await designs();
+  await app.stop();
+  remove(data);
+  data = folder();
+  await open();
+  assert.notEqual(await designs(), first);
+});
+
 test("a person can change a site's paper and colour, and go back", async () => {
   const look = { paper: "#ffffff", accent: "#ff8800" };
   const a = (await api.add("a", "https://one.com", look)).note;
@@ -235,6 +248,38 @@ test("groups notes dropped onto each other, moves them together and takes them a
   assert.ok(notes[0].group && notes[1].group && !notes[2].group);
   await api.place([b.id], null, 600, 200);
   assert.ok((await api.all()).notes.every((n) => !n.group));
+});
+
+test("loads a notes file without a width or height, and leaves it alone", async () => {
+  await app.stop();
+  const note = { id: "a", text: "a", url: "https://one.com", title: "", createdAt: 1, style: "fold", x: 5, y: 600, z: 0, scale: 1.5 };
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [note], deleted: [], sites: { "one.com": { style: "fold" } } }));
+  const before = statSync(file()).ino;
+  await open();
+  const [loaded] = (await api.all()).notes;
+  assert.deepEqual(loaded, { ...note, site: "one.com" });
+  assert.equal(statSync(file()).ino, before);
+});
+
+test("keeps a note's width and height within limits", async () => {
+  await app.stop();
+  const note = (id, shape) => ({ id, text: id, url: "https://one.com", ...shape });
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [note("a", { wide: 9, tall: 0.1 }), note("b", { wide: 1.4, tall: 1.7 }), note("c", { wide: "huge", tall: null })] }));
+  await open();
+  assert.deepEqual((await api.all()).notes.map((n) => [n.wide, n.tall]), [[2, 0.8], [1.4, 1.7], [undefined, undefined]]);
+});
+
+test("a pile takes the width and height of the note underneath", async () => {
+  await app.stop();
+  const note = (id, shape) => ({ id, text: id, url: "https://one.com", x: 1, y: 600, ...shape });
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [note("wide", { wide: 1.6, tall: 0.9, scale: 1.2 }), note("square", {}), note("tall", { tall: 1.8 })] }));
+  await open();
+  const shapes = async () => (await api.all()).notes.map((n) => [n.scale, n.wide, n.tall]);
+  await api.place(["square"], "wide");
+  assert.deepEqual((await shapes())[1], [1.2, 1.6, 0.9]);
+  await api.place(["wide", "square"], null);
+  await api.place(["wide", "square"], "tall");
+  assert.deepEqual(await shapes(), [[undefined, undefined, 1.8], [undefined, undefined, 1.8], [undefined, undefined, 1.8]]);
 });
 
 test("flipping a group brings the next note to the top", async () => {

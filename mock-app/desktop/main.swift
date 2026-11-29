@@ -62,21 +62,33 @@ final class NoteWindow {
     var ready = false {
         didSet {
             sent = ""
+            stretch()
             push()
         }
     }
     private var sent = ""
     var compact = false { didSet { push() } }
     var tossing = false { didSet { push() } }
-    var factor: CGFloat = 1 { didSet { zoom() } }
+    var shape = Shape() {
+        didSet {
+            zoom()
+            if shape != oldValue { stretch() }
+        }
+    }
 
-    func zoom() { web?.pageZoom = Placement.scale * factor }
+    func zoom() { web?.pageZoom = Placement.zoom(shape) }
+
+    private func stretch() {
+        guard ready, let web else { return }
+        web.evaluateJavaScript("window.reshape(\(shape.wide), \(shape.tall))", completionHandler: nil)
+    }
 
     var ids: [String] { notes.map(\.id) }
     var topID: String { notes.max { ($0.z, $0.createdAt) < ($1.z, $1.createdAt) }?.id ?? "" }
 
-    init(key: String, frame: NSRect, onTop: Bool) {
+    init(key: String, frame: NSRect, shape: Shape, onTop: Bool) {
         self.key = key
+        self.shape = shape
         panel = NotePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = onTop ? .floating : .normal
         panel.appearance = NSAppearance(named: .aqua)
@@ -224,9 +236,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     func toss(_ ids: [String]) {
         for id in ids where crumpled.remove(id) != nil {
-            guard let frame = windows.first(where: { $0.ids.contains(id) && $0.panel.isVisible })?.panel.frame else { continue }
-            let k = frame.width / 234
-            Flight.start(from: NSPoint(x: frame.minX + 117 * k, y: frame.maxY - 119 * k), diameter: 62 * k, sound: testFolder == nil) { [weak self] in self?.landed.append($0) }
+            guard let window = windows.first(where: { $0.ids.contains(id) && $0.panel.isVisible }) else { continue }
+            let frame = window.panel.frame
+            let diameter: CGFloat = 62 * Placement.zoom(window.shape)
+            Flight.start(from: NSPoint(x: frame.midX, y: frame.midY), diameter: diameter, sound: testFolder == nil) { [weak self] in self?.landed.append($0) }
         }
     }
 
@@ -300,11 +313,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         return true
     }
 
-    func makeWindow(key: String, frame: NSRect) -> NoteWindow {
-        let window = NoteWindow(key: key, frame: frame, onTop: onTop)
+    func makeWindow(key: String, frame: NSRect, shape: Shape) -> NoteWindow {
+        let window = NoteWindow(key: key, frame: frame, shape: shape, onTop: onTop)
         window.compact = compact
         window.tossing = tossing
-        window.factor = frame.width / Placement.size.width
         requestView(for: window)
         return window
     }
@@ -330,8 +342,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         }
         func saved(_ key: String) -> NSRect? {
             guard let first = piles[key]?.first, let x = first.x, let y = first.y else { return nil }
-            let frame = Placement.frame(x: x, y: y, by: CGFloat(first.scale ?? 1))
-            return Placement.fit(frame, on: Placement.screen(holding: NSPoint(x: frame.midX, y: frame.midY)))
+            let frame = Placement.frame(x: x, y: y, first.shape)
+            return Placement.fit(frame, first.shape, on: Placement.screen(holding: NSPoint(x: frame.midX, y: frame.midY)))
         }
 
         var spare = windows
@@ -350,16 +362,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         var unplaced: [(ids: [String], frame: NSRect)] = []
         for key in order {
             let pile = piles[key] ?? []
+            let shape = pile.first?.shape ?? Shape()
             var frame = saved(key)
             let fresh = frame == nil
             if fresh {
-                let spot = Placement.near(NSEvent.mouseLocation, step: unplaced.count)
+                let spot = Placement.near(NSEvent.mouseLocation, step: unplaced.count, shape)
                 unplaced.append((pile.map(\.id), spot))
                 frame = spot
             }
-            let window = matched[key] ?? makeWindow(key: key, frame: frame!)
+            let window = matched[key] ?? makeWindow(key: key, frame: frame!, shape: shape)
             window.key = key
-            window.factor = CGFloat(pile.first?.scale ?? 1)
+            window.shape = shape
             if window.panel.frame != frame! { window.panel.setFrame(frame!, display: true) }
             window.show(pile)
             if fresh || (!hidden && !window.panel.isVisible) {
@@ -376,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     func pickUp(_ window: NoteWindow, id: String, whole: Bool) {
         if !whole && window.notes.count > 1, var top = window.notes.first(where: { $0.id == id }) {
-            let rest = makeWindow(key: window.key, frame: window.panel.frame)
+            let rest = makeWindow(key: window.key, frame: window.panel.frame, shape: window.shape)
             rest.show(window.notes.filter { $0.id != id })
             windows.append(rest)
             if !hidden { rest.panel.orderFrontRegardless() }
@@ -397,44 +410,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         RunLoop.main.add(dragTimer!, forMode: .common)
     }
 
-    func startResize(_ window: NoteWindow, corner: String) {
+    func startResize(_ window: NoteWindow, grip: String) {
         guard dragged == nil, NSEvent.pressedMouseButtons & 1 == 1 else { return }
         dragged = window
-        let start = window.panel.frame
-        let was = window.factor
         let from = NSEvent.mouseLocation
-        let right = corner.hasSuffix("r")
-        let bottom = corner.hasPrefix("b")
-        let held = Placement.paper(in: start)
-        let screen = Placement.screen(holding: NSPoint(x: start.midX, y: start.midY))
-        func frame(_ factor: CGFloat) -> NSRect {
-            let size = Placement.size(by: factor)
-            let edge = Placement.edge(of: size)
-            return NSRect(x: right ? held.minX - edge.left : held.maxX + edge.right - size.width, y: bottom ? held.maxY + edge.top - size.height : held.minY - edge.bottom, width: size.width, height: size.height)
-        }
+        let pull = puller(window, grip: grip)
         dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             guard let self, self.dragged === window else { return timer.invalidate() }
             if NSEvent.pressedMouseButtons & 1 == 1 {
                 let at = NSEvent.mouseLocation
-                let across = (at.x - from.x) * (right ? 1 : -1)
-                let down = (from.y - at.y) * (bottom ? 1 : -1)
-                let ratio = 1 + (across / start.width + down / start.height) / 2
-                var factor = CGFloat(Library.sized(Double(was * ratio)))
-                while factor > was && Placement.fit(frame(factor), on: screen) != frame(factor) { factor = max(was, factor - 0.01) }
-                window.factor = factor
-                window.panel.setFrame(frame(factor), display: true)
+                pull(NSSize(width: at.x - from.x, height: at.y - from.y))
                 return
             }
             timer.invalidate()
             self.dragged = nil
-            let frame = window.panel.frame
-            do {
-                try self.library.resize(ids: window.ids, scale: Double(window.factor), x: Double(frame.minX), y: Double(frame.maxY))
-            } catch {
-                self.applySoon()
-            }
+            self.keepShape(window)
         }
         RunLoop.main.add(dragTimer!, forMode: .common)
+    }
+
+    func puller(_ window: NoteWindow, grip: String) -> (NSSize) -> Void {
+        let start = window.panel.frame
+        let was = window.shape
+        let screen = Placement.screen(holding: NSPoint(x: start.midX, y: start.midY))
+        return { moved in
+            let next = Placement.resized(was, in: start, grip: grip, by: moved, on: screen)
+            window.shape = next.shape
+            window.panel.setFrame(next.frame, display: true)
+        }
+    }
+
+    func keepShape(_ window: NoteWindow) {
+        let frame = window.panel.frame
+        do {
+            try library.resize(ids: window.ids, shape: window.shape, x: Double(frame.minX), y: Double(frame.maxY))
+        } catch {
+            applySoon()
+        }
     }
 
     func followDrag() {
@@ -449,11 +461,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func drop(_ window: NoteWindow, on screen: NSScreen) {
-        let frame = Placement.fit(window.panel.frame, on: screen)
+        let frame = Placement.fit(window.panel.frame, window.shape, on: screen)
         window.panel.setFrame(frame, display: true)
-        let paper = Placement.paper(in: frame)
+        let paper = Placement.paper(in: frame, window.shape)
         func gap(_ other: NoteWindow) -> CGFloat {
-            let under = Placement.paper(in: other.panel.frame)
+            let under = Placement.paper(in: other.panel.frame, other.shape)
             return max(abs(under.midX - paper.midX), abs(under.midY - paper.midY))
         }
         let target = windows.filter { $0 !== window && $0.panel.isVisible }.min { gap($0) < gap($1) }
@@ -528,9 +540,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         setHidden(false)
         let screen = Placement.screen(holding: NSEvent.mouseLocation)
         var taken: [NSRect] = []
-        for window in windows.sorted(by: { $0.factor > $1.factor }) {
-            let spot = Placement.free(avoiding: taken, on: screen, by: window.factor)
-            taken.append(spot)
+        func area(_ window: NoteWindow) -> CGFloat { window.panel.frame.width * window.panel.frame.height }
+        for window in windows.sorted(by: { area($0) > area($1) }) {
+            let spot = Placement.free(avoiding: taken, on: screen, window.shape)
+            taken.append(Placement.paper(in: spot, window.shape))
             try? library.place(ids: window.ids, x: Double(spot.minX), y: Double(spot.maxY), onto: nil)
         }
     }
@@ -657,7 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         }
         if body["cmd"] as? String == "resize" {
             guard let window = windows.first(where: { $0.web === message.webView }) else { return }
-            return startResize(window, corner: body["corner"] as? String ?? "br")
+            return startResize(window, grip: body["grip"] as? String ?? "br")
         }
         guard message.webView === allNotes.web else { return }
         switch body["cmd"] as? String {
@@ -758,7 +771,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "resize":
             guard let window, let scale = command["scale"] as? Double else { return answer("missing") }
             let frame = window.panel.frame
-            try? library.resize(ids: window.ids, scale: scale, x: Double(frame.minX), y: Double(frame.maxY))
+            let shape = Shape(scale: scale, wide: window.shape.wide, tall: window.shape.tall)
+            try? library.resize(ids: window.ids, shape: shape, x: Double(frame.minX), y: Double(frame.maxY))
+            answer("done")
+        case "pull":
+            guard let window, let grip = command["grip"] as? String, let x = command["x"] as? Double, let y = command["y"] as? Double else { return answer("missing") }
+            puller(window, grip: grip)(NSSize(width: x, height: y))
+            keepShape(window)
             answer("done")
         case "open":
             allNotes.open(owner: self, section: command["section"] as? String)
