@@ -17,6 +17,11 @@
   </nav>
 </header>
 
+<div id="notice" role="status" hidden>
+  <div><strong>New: notes now fade</strong><p>A note fades over a week, then moves to your Mac's Trash. Click or edit it to start a new week. You can turn this off in Settings.</p></div>
+  <button id="told" type="button" class="pill">Got it</button>
+</div>
+
 <section id="tab-notes">
   <div class="tools">
     <input id="find" type="search" placeholder="Search notes" aria-label="Search notes">
@@ -101,7 +106,7 @@
       <div><h3>Open Margin when you log in</h3><p>So your notes are there when you start your Mac.</p></div>
       <button id="login" type="button" class="switch" data-set="login" role="switch" aria-checked="false" aria-label="Open Margin when you log in"></button>
     </div>
-    <div class="row native"><div><h3>Quit Margin</h3><p>Your notes are kept for next time.</p></div><button id="quit" type="button" class="pill">Quit</button></div>
+    <div class="row native"><div><h3>Quit Margin</h3><p>Your notes are saved. They keep ageing while Margin is closed.</p></div><button id="quit" type="button" class="pill">Quit</button></div>
   </div>
 </section>
 

@@ -263,6 +263,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         if !settings.bool(forKey: "welcomed") {
             settings.set(true, forKey: "welcomed")
             allNotes.open(owner: self, section: "setup")
+        } else if tellsAboutFading {
+            allNotes.open(owner: self)
         }
         print("Margin ready on \(address)")
         fflush(stdout)
@@ -626,11 +628,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
 
     var opensAtLogin: Bool { testFolder == nil && SMAppService.mainApp.status == .enabled }
 
+    var tellsAboutFading: Bool { library.fading && !settings.bool(forKey: "toldAboutFading") }
+
     func report() {
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "toss": tossing, "fading": library.fading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "toss": tossing, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -737,6 +741,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "state": report()
         case "set": change(body["name"] as? String ?? "", to: body["value"])
         case "gather": gather()
+        case "told":
+            settings.set(true, forKey: "toldAboutFading")
+            report()
         case "demo": NSWorkspace.shared.open(URL(string: "\(address)/demo")!)
         case "extension": NSWorkspace.shared.activateFileViewerSelecting([extensionFolder])
         case "quit": quit()

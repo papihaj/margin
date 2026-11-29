@@ -59,6 +59,7 @@ struct Note: Codable, Equatable {
     var deletedAt: Double?
     var site: String?
     var touched: Double?
+    var spared: Bool?
     var faded: Double?
 
     init(id: String, text: String, url: String, title: String, createdAt: Double, style: String) {
@@ -90,6 +91,7 @@ struct Note: Codable, Equatable {
         group = try? values.decode(Group.self, forKey: .group)
         deletedAt = try? values.decode(Double.self, forKey: .deletedAt)
         touched = try? values.decode(Double.self, forKey: .touched)
+        spared = try? values.decode(Bool.self, forKey: .spared)
     }
 }
 
@@ -208,6 +210,7 @@ final class Library {
     var onTrash: ([String]) -> Void = { _ in }
     private var shelf: Shelf
     private var unwritten = false
+    private var checked: Double = 0
 
     init(directory: URL, papers: Papers, bin: URL?, lifetime: Double, fading: Bool) throws {
         self.papers = papers
@@ -379,7 +382,7 @@ final class Library {
                     shelf.notes[at].y = nil
                     if shelf.notes[at].id == same.id {
                         shelf.notes[at].z = top
-                        shelf.notes[at].touched = milliseconds()
+                        renew(at, milliseconds())
                     }
                 }
                 return ("duplicate", dressed([shelf.notes.first { $0.id == same.id }!])[0])
@@ -400,20 +403,25 @@ final class Library {
         if sent.isEmpty { throw Refused(400, "The note is empty.") }
         try change {
             shelf.notes[at].text = sent
-            shelf.notes[at].touched = milliseconds()
+            renew(at, milliseconds())
         }
     }
 
     func touch(id: Any?) throws {
         let at = try index(id)
-        try change { shelf.notes[at].touched = milliseconds() }
+        try change { renew(at, milliseconds()) }
+    }
+
+    private func renew(_ at: Int, _ now: Double) {
+        shelf.notes[at].touched = now
+        shelf.notes[at].spared = nil
     }
 
     func setFading(_ on: Bool) throws {
         if on == fading { return }
         if on {
             let now = milliseconds()
-            try change { for at in shelf.notes.indices { shelf.notes[at].touched = now } }
+            try change { for at in shelf.notes.indices { renew(at, now) } }
         }
         fading = on
         onChange()
@@ -498,7 +506,30 @@ final class Library {
                 shelf = before
             }
         }
+        if !spareMissed() { return }
         trashFaded()
+    }
+
+    private func spareMissed() -> Bool {
+        let now = milliseconds()
+        let away: Double = min(3_600_000, lifetime / 2)
+        let returning = now - checked > away
+        checked = now
+        let missed = shelf.notes.indices.filter { age(of: shelf.notes[$0], at: now) >= 1 && shelf.notes[$0].spared != true }
+        if !returning || missed.isEmpty { return true }
+        let day: Double = lifetime / 7
+        do {
+            try change {
+                for at in missed {
+                    shelf.notes[at].touched = now - lifetime + day
+                    shelf.notes[at].spared = true
+                }
+            }
+            return true
+        } catch {
+            checked = 0
+            return false
+        }
     }
 
     private func trashFaded() {

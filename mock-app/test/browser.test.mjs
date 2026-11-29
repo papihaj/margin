@@ -1069,14 +1069,14 @@ test("old notes look faded in the Margin window, show in full under the pointer,
     const touched = () => JSON.parse(readFileSync(join(kept, "notes.json"), "utf8")).notes.find((n) => n.id === "old").touched;
     await page.mouse.move(0, 0);
     await settles("new", 1);
-    await settles("old", 0.675);
+    await settles("old", 0.75);
     const before = touched();
     await sheet("old").hover();
     await settles("old", 1);
     await sheet("old").click({ modifiers: ["Meta"], position: { x: 8, y: 100 } });
     await page.getByRole("button", { name: "Cancel" }).click();
     await page.mouse.move(0, 0);
-    await settles("old", 0.675);
+    await settles("old", 0.75);
     assert.equal(touched(), before);
     await sheet("old").click({ position: { x: 8, y: 100 } });
     await page.mouse.move(0, 0);

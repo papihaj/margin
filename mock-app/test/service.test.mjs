@@ -581,7 +581,7 @@ test("a missing or impossible time never expires a note early", async () => {
   const note = (id, extra) => ({ id, text: id, url: `https://one.com/${id}`, createdAt: created, ...extra });
   const future = Date.now() + 90_000_000;
   await reopen([note("none"), note("zero", { touched: 0 }), note("negative", { touched: -5 }), note("word", { touched: "soon" }), note("null", { touched: null }),
-    note("seconds", { touched: Math.round(Date.now() / 1000) }), note("future", { touched: future }), note("old", { touched: Date.now() - WEEK - 1000 })]);
+    note("seconds", { touched: Math.round(Date.now() / 1000) }), note("future", { touched: future }), note("old", { touched: Date.now() - WEEK - 1000, spared: true })]);
   const { notes } = await api.all();
   assert.deepEqual(notes.map((n) => n.id), ["none", "zero", "negative", "word", "null", "seconds", "future"]);
   assert.ok(notes.every((n) => n.faded === undefined), JSON.stringify(notes.map((n) => n.faded)));
@@ -589,8 +589,26 @@ test("a missing or impossible time never expires a note early", async () => {
   assert.deepEqual(trashed(), ["Margin note - old.txt"]);
 });
 
+test("a note that ran out while Margin was closed stays one more day, only once", async () => {
+  await reopen([aged("late", WEEK * 3)]);
+  const day = WEEK / 7;
+  const [note] = (await api.all()).notes;
+  assert.ok(note.faded >= 0.85 && note.faded < 0.87, `${note.faded}`);
+  assert.ok(Math.abs(stored().notes[0].touched - (Date.now() - WEEK + day)) < 5000);
+  assert.deepEqual(trashed(), []);
+  await reopen([{ ...stored().notes[0], touched: Date.now() - WEEK - 1000 }]);
+  assert.deepEqual((await api.all()).notes, []);
+  assert.deepEqual(trashed(), ["Margin note - late words.txt"]);
+});
+
+test("a new week brings back the one extra day", async () => {
+  await reopen([aged("again", WEEK / 2, { spared: true })]);
+  await api.call("/api/notes/touch", { id: "again" });
+  assert.equal(stored().notes[0].spared, undefined);
+});
+
 test("a note fades over its week, then moves to the Trash when Margin opens", async () => {
-  await reopen([aged("new", 0), aged("half", WEEK / 2), aged("nearly", WEEK - 5000), aged("over", WEEK + 1000)]);
+  await reopen([aged("new", 0), aged("half", WEEK / 2), aged("nearly", WEEK - 5000), aged("over", WEEK + 1000, { spared: true })]);
   assert.deepEqual(ids(), ["new", "half", "nearly"]);
   assert.deepEqual(trashed(), ["Margin note - over words.txt"]);
   assert.equal(readFileSync(join(bin(), "Margin note - over words.txt"), "utf8"), "over words\n\nhttps://one.com/over\n");
@@ -632,7 +650,7 @@ test("editing, clicking or saving again starts a new week, and moving or flippin
 test("keeps an old note while the Trash cannot be used", async () => {
   await app.stop();
   writeFileSync(bin(), "not a folder");
-  await reopen([aged("stay", WEEK + 1000)]);
+  await reopen([aged("stay", WEEK + 1000, { spared: true })]);
   assert.deepEqual((await api.all()).notes.map((n) => n.id), ["stay"]);
   assert.deepEqual(ids(), ["stay"]);
   assert.deepEqual(readdirSync(join(data, "Trashed")), []);
@@ -661,7 +679,7 @@ test("does not fill the Trash while the notes file cannot be written", async () 
 
 test("the week cannot be shortened outside a test", async () => {
   await app.stop();
-  writeFileSync(file(), JSON.stringify({ version: 1, notes: [aged("kept", 6 * 24 * 60 * 60 * 1000), aged("gone", 8 * 24 * 60 * 60 * 1000)] }));
+  writeFileSync(file(), JSON.stringify({ version: 1, notes: [aged("kept", 6 * 24 * 60 * 60 * 1000), aged("gone", 8 * 24 * 60 * 60 * 1000, { spared: true })] }));
   app = await start({ data, env: { MARGIN_TEST_WEEK: "1" } });
   api = client(app.address);
   await wait(500);

@@ -60,7 +60,10 @@ async function settings() {
 const windowOf = (state, id) => state.windows.find((w) => w.ids.includes(id));
 const shows = (id, text) => until(async () => (await inNote(id, "document.querySelector('#stage .words')?.textContent")) === text, `note window shows ${text}`);
 
-before(open);
+before(async () => {
+  execFileSync("defaults", ["write", suite, "toldAboutFading", "-bool", "true"]);
+  await open();
+});
 after(async () => {
   await app.stop();
   remove(data);
@@ -504,7 +507,7 @@ const onScreen = (...ids) => until(async () => {
   const state = await look();
   return ids.every((id) => windowOf(state, id)?.ready) && (await inNote(ids[0], "!!document.querySelector('#stage .words')")) === true;
 }, "notes on screen");
-const strength = (id) => inNote(id, "Number(getComputedStyle(document.getElementById('stage')).opacity)");
+const strength = (id) => inNote(id, "(() => { const stage = document.getElementById('stage'); stage.style.transition = 'none'; return Number(getComputedStyle(stage).opacity); })()");
 const shownAt = (id, expected) => until(async () => Math.abs((await strength(id)) - expected) < 0.01, `strength ${expected}`);
 const press = (id, selector, move = 0) => inNote(id, `(() => { const target = document.querySelector('${selector}'); const box = target.getBoundingClientRect(); const at = { bubbles: true, button: 0, clientX: box.x + 4, clientY: box.y + 4, screenX: 100, screenY: 100 }; target.dispatchEvent(new PointerEvent('pointerdown', at)); if (${move}) dispatchEvent(new PointerEvent('pointermove', { ...at, screenX: 100 + ${move} })); dispatchEvent(new PointerEvent('pointerup', at)); return true; })()`);
 const PAPER = "#stage .paper:not(.under)";
@@ -514,12 +517,12 @@ test("an old note is faded on screen, and in full under the pointer", async () =
   await reopen([aged("fresh", 0, { x: at.x - 400, y: at.y }), aged("half", WEEK / 2, { x: at.x - 100, y: at.y }), aged("last", WEEK - 8000, { x: at.x + 200, y: at.y })]);
   await onScreen("fresh", "half", "last");
   await shownAt("fresh", 1);
-  await shownAt("half", 0.675);
-  await shownAt("last", 0.357);
+  await shownAt("half", 0.75);
+  await shownAt("last", 0.505);
   await tell({ cmd: "hover", id: "half", over: true });
   await shownAt("half", 1);
   await tell({ cmd: "hover", id: "half", over: false });
-  await shownAt("half", 0.675);
+  await shownAt("half", 0.75);
 });
 
 test("a note keeps fading while it is on screen", async () => {
@@ -534,7 +537,7 @@ test("a pile shows the age of its top note", async () => {
   const group = { id: "g", style: "fold", site: "top.example" };
   await reopen([aged("top", WEEK / 2, { x: at.x, y: at.y, z: 1, group }), aged("below", 0, { x: at.x, y: at.y, z: 0, group })]);
   await onScreen("top");
-  await shownAt("top", 0.675);
+  await shownAt("top", 0.75);
   await press("top", "#badge");
   await until(async () => (await look()).windows[0].top === "below", "flipped");
   await shownAt("below", 1);
@@ -621,7 +624,7 @@ test("old notes are checked again when the Mac wakes", async () => {
 test("the switch stops fading, and turning it on starts a new week", async () => {
   await reopen([aged("half", WEEK / 2)]);
   await onScreen("half");
-  await shownAt("half", 0.675);
+  await shownAt("half", 0.75);
   const state = () => inWindow("document.getElementById('fading').getAttribute('aria-checked')");
   const flip = () => inWindow("(document.getElementById('fading').click(), true)");
   await settings();
@@ -645,4 +648,19 @@ test("the switch stops fading, and turning it on starts a new week", async () =>
   assert.equal(kept().length, 2);
   await settings();
   await until(async () => (await state()) === "true", "still on after a restart");
+});
+
+test("after the update, the Margin window says once that notes fade", async () => {
+  const shown = () => inWindow("!!document.getElementById('notice') && !document.getElementById('notice').hidden");
+  await app.stop();
+  execFileSync("defaults", ["delete", suite, "toldAboutFading"]);
+  await open();
+  await until(async () => (await shown()) === true, "notice shown");
+  await inWindow("(document.getElementById('told').click(), true)");
+  await until(async () => (await shown()) === false, "notice closed");
+  await app.stop();
+  await open();
+  await settings();
+  await wait(500);
+  assert.equal(await shown(), false);
 });

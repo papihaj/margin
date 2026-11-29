@@ -40,10 +40,10 @@ run Margin at a time, and a browser in another account would save to that one.
 ## How long it is kept
 
 A note fades over a week and then moves to your Mac's Trash. Clicking it, editing
-it or saving the same words from the same page again starts a new week. Margin
-checks for notes to move only while it is running, so an older note moves the next
-time you open Margin. You can turn fading off under **Settings** in the Margin
-window, and then a note stays until you delete it.
+it or saving the same words from the same page again starts a new week. If a
+note's week ends while Margin is closed or your Mac is asleep, it stays for one
+more day after Margin is running again. You can turn fading off under
+**Settings** in the Margin window, and then a note stays until you delete it.
 
 A note you delete, or one that has faded, is saved as a small text file in your
 Mac's Trash, with its link, and stays there until you empty the Trash. Notes that

@@ -12,6 +12,11 @@ nav button { padding: 5px 15px; border: 0; border-radius: 999px; background: non
 nav button[aria-pressed="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 3px #0000001a; }
 nav span { margin-left: 3px; color: var(--soft); font-weight: 400; }
 
+#notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 32px 16px; padding: 14px 18px; border-radius: 14px; background: var(--fill); }
+#notice[hidden] { display: none; }
+#notice p { margin: 2px 0 0; color: var(--soft); }
+#notice .pill { flex: none; background: #fff; }
+
 .tools { display: flex; gap: 10px; padding: 4px 32px 0; }
 #find { flex: 1; max-width: 340px; height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill); }
 .tools .pill { margin-left: auto; }
