@@ -44,8 +44,8 @@
   addEventListener("mousedown", (event) => {
     clearTimeout(waiting);
     changed = false;
-    from = event.isTrusted && event.button === 0 && !event.target?.localName?.startsWith("learn-") ? [event.clientX, event.clientY] : null;
-    linked = Boolean(from) && event.metaKey && event.composedPath().some((node) => node.matches?.("a[href]"));
+    from = event.isTrusted && event.button === 0 && event.metaKey && !event.target?.localName?.startsWith("learn-") ? [event.clientX, event.clientY] : null;
+    linked = Boolean(from) && event.composedPath().some((node) => node.matches?.("a[href]"));
   }, true);
   addEventListener("dragstart", (event) => { if (linked) event.preventDefault(); }, true);
   addEventListener("mouseup", (event) => {
