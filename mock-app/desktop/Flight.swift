@@ -90,9 +90,13 @@ final class Flight {
         panel.orderFrontRegardless()
         timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [self] timer in
             let t = CGFloat(min((CACurrentMediaTime() - began) / 0.75, 1))
-            let u = pow(t, 1.2)
-            let at = NSPoint(x: (1 - u) * (1 - u) * from.x + 2 * (1 - u) * u * top.x + u * u * to.x,
-                             y: (1 - u) * (1 - u) * from.y + 2 * (1 - u) * u * top.y + u * u * to.y)
+            let u: CGFloat = pow(t, 1.2)
+            let near: CGFloat = (1 - u) * (1 - u)
+            let middle: CGFloat = 2 * (1 - u) * u
+            let far: CGFloat = u * u
+            let x: CGFloat = near * from.x + middle * top.x + far * to.x
+            let y: CGFloat = near * from.y + middle * top.y + far * to.y
+            let at = NSPoint(x: x, y: y)
             panel.setFrameOrigin(NSPoint(x: at.x - half, y: at.y - half))
             let size = 1 - (1 - min(18 / diameter, 1)) * u
             CATransaction.begin()
