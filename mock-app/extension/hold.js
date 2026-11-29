@@ -71,9 +71,9 @@
       if (!changed || !alive()) return;
       let field = document.activeElement;
       while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-      if (field?.type === "password") return;
+      if (learnRead.secret(field)) return;
       const boxed = typeof field?.selectionStart === "number" ? field.value.slice(field.selectionStart, field.selectionEnd) : "";
-      const text = boxed || String(getSelection());
+      const text = boxed || learnRead.text();
       if (text.trim().length < 2 || /^\u2022+$/.test(text.trim())) return;
       send({ type: "held", text });
     }, event.detail >= 2 ? 450 : 30);

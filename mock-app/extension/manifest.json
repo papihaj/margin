@@ -7,7 +7,7 @@
   "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*", "http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js" },
-  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["hold.js"], "all_frames": true, "match_origin_as_fallback": true, "run_at": "document_start" }],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["read.js", "hold.js"], "all_frames": true, "match_origin_as_fallback": true, "run_at": "document_start" }],
   "action": { "default_title": "Margin is off. Click to turn it on for this tab.", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "commands": {

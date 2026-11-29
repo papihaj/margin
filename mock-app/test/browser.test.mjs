@@ -641,6 +641,40 @@ test("holding Command while highlighting inside an embedded frame saves it", asy
   assert.ok(await saved("live inside a frame"));
 });
 
+test("hidden words and private boxes never end up in a note", async () => {
+  const hidden = ["opacity:0", "font-size:0", "color:transparent", "position:absolute;left:-9999px", "position:absolute;width:1px;height:1px;overflow:hidden", "display:none", "visibility:hidden"];
+  const boxes = ['type="text" autocomplete="current-password"', 'type="text" autocomplete="one-time-code"', 'type="text" autocomplete="cc-number"', 'type="text" name="password"', 'type="text" style="opacity:0"', 'type="password"'];
+  const cases = [
+    ...hidden.map((style) => [`<div id="box">Shown start <span style="${style}">SECRET</span> shown end.</div>`, false]),
+    ...boxes.map((kind) => [`<input id="box" ${kind} value="SECRET">`, true]),
+    ['<input id="box" type="password" value="SECRET"><button onclick="box.type=\'text\'">Show</button>', true, true],
+  ];
+  for (const [index, [body, boxed, revealed]] of cases.entries()) {
+    const path = `/private${index}`;
+    pages[path] = html(body);
+    await go(path);
+    if (revealed) {
+      await press();
+      await page.focus("#box");
+      await page.click("button");
+    }
+    if (boxed) await page.evaluate(() => { const box = document.getElementById("box"); box.focus(); box.select(); });
+    else await choose("box");
+    await press();
+    await wait(200);
+    const saved = (await notes()).filter((note) => note.url === `${origin}${path}`).map((note) => note.text.replace(/\s+/g, " "));
+    assert.ok(saved.every((text) => !text.includes("SECRET")), `${body} saved ${saved}`);
+    if (!boxed) assert.deepEqual(saved, ["Shown start shown end."], body);
+    await page.keyboard.press("Escape");
+  }
+  pages["/shown"] = html('<div id="box" style="color:#222">Plain words <span style="display:contents">in a wrapper</span> and <b style="background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent">painted letters</b>.</div>');
+  await go("/shown");
+  await choose("box");
+  await press();
+  await wait(200);
+  assert.ok((await notes()).some((note) => note.text === "Plain words in a wrapper and painted letters."));
+});
+
 test("holding Command over a password saves nothing", async () => {
   await go("/hold");
   const total = (await notes()).length;
@@ -921,12 +955,16 @@ test("with reduced motion the cross deletes at once", async () => {
 
 test("a note comes back whole if it cannot be deleted", async () => {
   const made = await noteScreen("cannot delete me");
+  await api.call("/api/sites/customize", { site: "toss.example", style: "luggage" });
+  await page.evaluate((note) => window.show([note]), (await notes()).find((n) => n.id === made.id));
+  const shape = () => page.locator("#stage .paper:not(.under)").evaluate((n) => getComputedStyle(n).clipPath + getComputedStyle(n).opacity);
+  const whole = await shape();
   await page.route("**/api/notes/delete", (route) => route.abort());
   await page.click("#stage .delete");
   await wait(1900);
   assert.ok(await has(made.id));
   assert.equal(await page.locator(".creases").count(), 0);
-  assert.equal(await page.locator("#stage .paper:not(.under)").evaluate((n) => getComputedStyle(n).clipPath + getComputedStyle(n).opacity), "none1");
+  assert.equal(await shape(), whole);
   assert.ok(await page.locator("#stage .delete").isEnabled());
   await page.unroute("**/api/notes/delete");
   await page.locator("#stage .words").fill("typed after the failed delete");

@@ -159,14 +159,17 @@ function frameSelection() {
   if (window === top || !document.hasFocus()) return "";
   let field = document.activeElement;
   while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-  if (field?.type === "password") return "";
+  if (learnRead.secret(field)) return "";
   const boxed = typeof field?.selectionStart === "number" ? field.value.slice(field.selectionStart, field.selectionEnd) : "";
-  const text = boxed || String(getSelection());
+  const text = boxed || learnRead.text();
   return /^\u2022+$/.test(text.trim()) ? "" : text;
 }
 
-async function inFrames(tabId) {
-  const frames = await ext.scripting.executeScript({ target: { tabId, allFrames: true }, func: frameSelection, injectImmediately: true }).catch(() => []);
+async function inFrames(tabId, only) {
+  const target = only === undefined ? { tabId, allFrames: true } : { tabId, frameIds: [only] };
+  await ext.scripting.executeScript({ target, files: ["read.js"], injectImmediately: true }).catch(() => {});
+  const frames = await ext.scripting.executeScript({ target, func: frameSelection, injectImmediately: true }).catch(() => []);
+  if (only !== undefined) return frames[0]?.result;
   return frames.map((frame) => frame.result).find((text) => text?.trim());
 }
 
@@ -206,7 +209,12 @@ async function handleCommand(name, tab, picked, framed) {
 
 ext.commands.onCommand.addListener(handleCommand);
 
-ext.contextMenus.onClicked.addListener((info, tab) => handleCommand(info.menuItemId, tab, info.selectionText, info.frameId > 0));
+ext.contextMenus.onClicked.addListener(async (info, tab) => {
+  const framed = info.frameId > 0;
+  const read = framed && info.menuItemId === "save" ? await inFrames(tab.id, info.frameId) : undefined;
+  if (read === "") return toast(tab, PRIVATE, "warn");
+  return handleCommand(info.menuItemId, tab, read ?? info.selectionText, framed);
+});
 
 const onKey = (tabId) => `on:${tabId}`;
 const isOn = async (tabId) => Boolean((await ext.storage.session.get(onKey(tabId)))[onKey(tabId)]);
@@ -219,7 +227,8 @@ function inTurn(tabId, job) {
   return run;
 }
 
-const PAGE_SCRIPTS = ["types.js", "paper.js", "content.js", "offer.js"];
+const PAGE_SCRIPTS = ["read.js", "types.js", "paper.js", "content.js", "offer.js"];
+const PRIVATE = "Margin doesn't read private or hidden text.";
 const KEPT_FOR = 7 * 24 * 60 * 60 * 1000;
 
 async function mark(tabId, on) {
@@ -314,7 +323,7 @@ ext.tabs.onUpdated.addListener((tabId, change) => { if (change.status) refresh(t
 ext.tabs.onRemoved.addListener((tabId) => inTurn(tabId, () => ext.storage.session.remove(onKey(tabId))));
 
 const reach = (tab) =>
-  ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["hold.js"], injectImmediately: true }).catch(() => {});
+  ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["read.js", "hold.js"], injectImmediately: true }).catch(() => {});
 
 ext.runtime.onInstalled.addListener(async () => {
   await ext.scripting.unregisterContentScripts().catch(() => {});

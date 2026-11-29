@@ -17,7 +17,8 @@ This covers the Margin browser extension and the Margin app for Mac.
 A note you started typing but did not save is kept in your browser. It is removed
 after 7 days, the next time you use Margin.
 
-Margin does not read hidden password boxes.
+Margin skips password boxes, including ones switched to show their text, boxes
+marked for one-time codes or card details, and text that is hidden on the page.
 
 ## Where it goes
 

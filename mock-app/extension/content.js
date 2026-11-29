@@ -97,15 +97,17 @@ if (!window.__learn?.alive()) {
       return { ...base, reason: "Those are the note's own words. Highlight words on the page." };
     }
     const hidden = /^\u2022+$/.test(chosen?.toString() ?? "");
-    if (hidden || (field?.tagName === "INPUT" && field.type === "password")) {
+    if (hidden || learnRead.secret(field)) {
       return { ...base, reason: "Margin doesn't read private fields such as passwords." };
     }
     const ordinary = field?.tagName === "TEXTAREA" || (field?.tagName === "INPUT" && ["text", "search"].includes(field.type));
     if (ordinary && field.selectionEnd > field.selectionStart) {
       return { ...base, ...shorten(keepLines(field.value.slice(field.selectionStart, field.selectionEnd))) };
     }
-    const cut = shorten(keepLines(chosen?.toString()));
+    const visible = learnRead.text();
+    const cut = shorten(keepLines(visible));
     if (cut.highlight) return { ...base, ...cut };
+    if (!visible.trim() && chosen?.toString().trim()) return { ...base, reason: "Margin doesn't read private or hidden text." };
     if (document.contentType === "application/pdf") return { ...base, pickable: true, reason: "To save from a PDF, right-click your highlight and choose Save as sticky note." };
     return base;
   }
