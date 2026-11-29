@@ -63,19 +63,6 @@ love to bring it to the Chrome Web Store, so you can add it in one click.
 
 Keep the **Margin Extension** folder where it is, because your browser uses it.
 
-## How to update
-
-1. Quit Margin from its menu bar icon.
-2. [Download Margin.dmg](https://github.com/papihaj/margin/releases/latest/download/Margin.dmg),
-   drag Margin onto the Applications folder, and choose **Replace**.
-3. Open Margin. Your Mac may ask you to allow it again, as in steps 3 and 4
-   above.
-4. In your browser, go to `chrome://extensions` and click the round arrow on
-   **Margin** to reload it. Then reload your open tabs. Until you do this, new
-   features don't work.
-
-Your notes stay where they are.
-
 ## How to use it
 
 ⌘ is the Command key, ⌥ is the Option key and ⌃ is the Control key.
