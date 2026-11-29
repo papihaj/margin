@@ -22,9 +22,13 @@ each folder.
 
 ## Send a change
 
-1. Fork the repository and make a branch.
+New work goes into the `develop` branch. The `main` branch holds what has been
+released.
+
+1. Fork the repository and make a branch from `develop`.
 2. Make one focused change, with a test for what a person would notice.
-3. Open a pull request that says what changed and why.
+3. Open a pull request into `develop` that says what changed and why. GitHub
+   suggests `main` at first, so change it.
 
 Tests run on every pull request. They may wait for approval before they start.
 A pull request needs approval before it can be merged.
