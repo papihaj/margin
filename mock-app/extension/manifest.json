@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Margin",
-  "version": "1.1.1",
+  "version": "1.1.0",
   "description": "Highlight text and keep it as a sticky note with a link to the page. Works with the Margin app for Mac.",
   "minimum_chrome_version": "121",
   "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
