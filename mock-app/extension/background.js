@@ -197,7 +197,8 @@ async function save(tab, picked, framed, empty) {
   if (!wanted()) return;
   if (result.error) return toast(tab, result.error, "warn");
   if (result.status === "duplicate") return toast(tab, "You already have that note. It is by your cursor now.");
-  if (found.shortened) await toast(tab, "Your highlight was long, so only its first part was saved.", "warn");
+  if (found.shortened) return toast(tab, "Your highlight was long, so only its first part was saved.", "warn");
+  renew();
 }
 
 async function handleCommand(name, tab, picked, framed) {
@@ -281,12 +282,20 @@ const noted = (async () => {
   await ext.storage.session.set({ loaded: (await latestVersion()) ?? "" });
 })();
 
-async function reloadedFor(tabId, latest) {
+async function outdated(latest) {
   await noted;
   if (!latest || ext.runtime.getManifest().update_url) return false;
   const { loaded } = await ext.storage.session.get("loaded");
   if (!loaded) await ext.storage.session.set({ loaded: latest });
-  if (!loaded || loaded === latest || (await anyOn())) return false;
+  return Boolean(loaded) && loaded !== latest && !(await anyOn());
+}
+
+async function renew() {
+  if (await outdated(await latestVersion())) ext.runtime.reload();
+}
+
+async function reloadedFor(tabId, latest) {
+  if (!(await outdated(latest))) return false;
   await ext.storage.local.set({ resume: { tabId, at: Date.now() } });
   ext.runtime.reload();
   return true;
