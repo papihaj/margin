@@ -245,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         status.menu = menu
         installKeyMenus()
         registerHotKey()
+        watchForUndo()
         library.onChange = { [weak self] in self?.applySoon() }
         library.onTrash = { [weak self] ids in self?.toss(ids) }
         library.held = { [weak self] in self?.inUse() ?? [] }
@@ -523,11 +524,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let onto = target.flatMap { gap($0) <= Placement.stacking ? $0 : nil }
         let place = onto?.panel.frame ?? frame
         dragged = nil
+        let carried = window.topID
         do {
             try library.place(ids: window.ids, x: Double(place.minX), y: Double(place.maxY), onto: onto?.topID)
         } catch {
-            applySoon()
+            return applySoon()
         }
+        if onto == nil { return }
+        apply()
+        windows.first { $0.ids.contains(carried) }?.panel.makeKey()
+    }
+
+    func watchForUndo() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.undoesGrouping(event) == true ? nil : event
+        }
+    }
+
+    func undoesGrouping(_ event: NSEvent) -> Bool {
+        let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard held == .command, event.charactersIgnoringModifiers?.lowercased() == "z" else { return false }
+        guard let window = windows.first(where: { $0.panel === event.window }), let web = window.web else { return false }
+        if typing[ObjectIdentifier(web)] == window.topID { return false }
+        return library.ungroup()
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
@@ -542,7 +561,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         add("Open Margin", #selector(openAll), key: "n", with: [.control, .option])
         add(hidden ? "Show notes" : "Hide notes", #selector(toggle), key: "l", with: [.control, .option])
         add("Gather notes on this screen", #selector(gather))
-        add("Set up your browser…", #selector(openSetup), key: "")
         menu.addItem(.separator())
         add("Quit Margin", #selector(quit), key: "q")
     }
@@ -584,7 +602,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
     @objc func toggle() { setHidden(!hidden) }
     @objc func openAll() { allNotes.open(owner: self) }
-    @objc func openSetup() { allNotes.open(owner: self, section: "setup") }
 
     @objc func gather() {
         guard !NSScreen.screens.isEmpty else { return }

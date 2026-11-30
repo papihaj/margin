@@ -41,6 +41,38 @@ struct Shape: Equatable {
     }
 }
 
+struct Spot: Equatable {
+    let x: Double?
+    let y: Double?
+    let scale: Double?
+    let wide: Double?
+    let tall: Double?
+    let group: Group?
+
+    init(_ note: Note) {
+        x = note.x
+        y = note.y
+        scale = note.scale
+        wide = note.wide
+        tall = note.tall
+        group = note.group
+    }
+
+    func put(on note: inout Note) {
+        note.x = x
+        note.y = y
+        note.scale = scale
+        note.wide = wide
+        note.tall = tall
+        note.group = group
+    }
+}
+
+struct Regrouped {
+    let was: Note
+    let now: Spot
+}
+
 struct Note: Codable, Equatable {
     var id: String
     var text: String
@@ -211,6 +243,7 @@ final class Library {
     private var shelf: Shelf
     private var unwritten = false
     private var checked: Double = 0
+    private var grouping: [Regrouped] = []
 
     init(directory: URL, papers: Papers, bin: URL?, lifetime: Double, fading: Bool) throws {
         self.papers = papers
@@ -550,6 +583,7 @@ final class Library {
         let moved = try ids.filter { seen.insert($0).inserted }.map { shelf.notes[try index($0)] }.sorted { $0.z < $1.z }
         let moving = Set(moved.map(\.id))
         let target: Note? = try (onto as? String).flatMap { moving.contains($0) ? nil : shelf.notes[try index($0)] }
+        let earlier = shelf.notes
         try change {
             if let target {
                 let under = members(of: target).filter { !moving.contains($0.id) }
@@ -579,6 +613,38 @@ final class Library {
             }
             dissolve()
         }
+        if target != nil { remember(since: earlier) }
+    }
+
+    private func remember(since earlier: [Note]) {
+        let changed: [Regrouped] = shelf.notes.compactMap { note in
+            guard let was = earlier.first(where: { $0.id == note.id }), Spot(was) != Spot(note) else { return nil }
+            return Regrouped(was: was, now: Spot(note))
+        }
+        if !changed.isEmpty { grouping = changed }
+    }
+
+    private func stillThere(_ step: Regrouped) -> Bool {
+        shelf.notes.contains { $0.id == step.was.id && Spot($0) == step.now }
+    }
+
+    func ungroup() -> Bool {
+        let last = grouping
+        if last.isEmpty || !last.allSatisfy(stillThere) { return false }
+        do {
+            try change {
+                for step in last {
+                    let at = try index(step.was.id)
+                    Spot(step.was).put(on: &shelf.notes[at])
+                    shelf.notes[at].z = step.was.z
+                }
+                dissolve()
+            }
+        } catch {
+            return false
+        }
+        grouping = []
+        return true
     }
 
     func resize(ids: [String], shape: Shape, x: Double, y: Double) throws {
