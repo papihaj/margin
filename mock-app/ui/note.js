@@ -26,7 +26,7 @@ window.show = (notes, compact, tossing) => {
     return sheet;
   });
   const badge = notes.length > 1
-    ? Object.assign(document.createElement("button"), { id: "badge", type: "button", textContent: notes.length, title: "Click for the next note. Hold ⌥ and drag a note to take it out." })
+    ? Object.assign(document.createElement("button"), { id: "badge", type: "button", textContent: notes.length, title: `Click for the next note. Hold ${onWindows ? "Alt" : "⌥"} and drag a note to take it out.` })
     : null;
   const keep = current.sheet;
   [...stage.children].forEach((child) => { if (child !== keep) child.remove(); });

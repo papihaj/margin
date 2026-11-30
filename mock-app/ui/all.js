@@ -5,6 +5,10 @@ const sites = document.getElementById("sites");
 let site = null;
 let tab = "notes";
 if (native) document.body.classList.add("native");
+if (onWindows) {
+  for (const element of document.querySelectorAll("[data-windows]")) element.textContent = element.dataset.windows;
+  for (const element of document.querySelectorAll("[data-windows-title]")) element.title = element.dataset.windowsTitle;
+}
 const none = document.getElementById("none");
 const rows = new Map();
 let offline = false;
@@ -92,7 +96,7 @@ function filter() {
   none.hidden = !offline && shown > 0;
   none.querySelector("strong").textContent = offline ? "Margin isn't running" : rows.size ? "No matching notes" : "No notes yet";
   none.querySelector("p").textContent = offline ? "Open the Margin app."
-    : rows.size ? "Try another word or website." : "Highlight something in your browser with ⌘ held down.";
+    : rows.size ? "Try another word or website." : `Highlight something in your browser with ${onWindows ? "Ctrl" : "⌘"} held down.`;
 }
 
 let drawn = "";

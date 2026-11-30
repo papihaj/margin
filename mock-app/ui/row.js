@@ -1,4 +1,5 @@
 const native = window.webkit?.messageHandlers?.learn;
+const onWindows = navigator.platform.startsWith("Win");
 const styles = new CSSStyleSheet();
 styles.replaceSync(learnPaper.css);
 document.adoptedStyleSheets = [styles];
@@ -84,7 +85,7 @@ function makeRow(note) {
     localStorage.removeItem(draftKey(note.id));
   });
   words.addEventListener("keydown", (event) => { if (event.key === "Escape") words.blur(); });
-  const remove = Object.assign(document.createElement("button"), { type: "button", className: "delete", textContent: "✕", title: "Move this note to the Trash" });
+  const remove = Object.assign(document.createElement("button"), { type: "button", className: "delete", textContent: "✕", title: `Move this note to the ${onWindows ? "Recycle Bin" : "Trash"}` });
   remove.addEventListener("click", async () => {
     remove.disabled = true;
     row.leaving = (async () => {

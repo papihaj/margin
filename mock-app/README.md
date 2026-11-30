@@ -10,12 +10,25 @@ You need a Mac with an Apple chip, macOS 14 or later and the Xcode command line 
 | Folder | What is in it |
 |---|---|
 | `desktop` | The Mac app, including the local service the extension saves to |
+| `windows` | The Windows version of the app, built with Electron. Untested on Windows |
 | `extension` | The browser extension and the note designs |
 | `ui` | The pages the app shows |
 | `test` | Tests |
 
 The app listens on `127.0.0.1:4777`. Notes are kept in `~/Library/Application Support/Margin/notes.json`.
 It copies the extension to `~/Margin Extension` when it starts.
+
+## Windows
+
+    sh windows/build.sh         # build build/Margin-Setup.exe, an installer for 64-bit Windows
+
+The Windows version uses the same `ui` and `extension` folders. Its notes are kept in `%APPDATA%\Margin\notes.json`.
+`windows/serve.js` runs only its service, so the service and browser tests can check it:
+
+    sh windows/build.sh --stage
+    MARGIN_BINARY="$PWD/windows/serve.js" node --test test/service.test.mjs
+
+Two service tests set things up in a Mac-only way and fail against it.
 
 ## Tests
 

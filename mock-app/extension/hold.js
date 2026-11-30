@@ -9,6 +9,7 @@
   };
   if (window.__learnHold?.()) return;
   window.__learnHold = alive;
+  const HELD = navigator.platform.startsWith("Win") ? "ctrlKey" : "metaKey";
   const BUSY = "a[href], button, input, textarea, select, label, summary, video, audio, canvas, embed, object, [contenteditable]:not([contenteditable=false]), [onclick], [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [role=row], [role=gridcell], [role=treeitem], [role=textbox]";
   const written = (element, x, y) => [...element.childNodes].some((node) => {
     if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) return false;
@@ -44,7 +45,7 @@
   addEventListener("mousedown", (event) => {
     clearTimeout(waiting);
     changed = false;
-    from = event.isTrusted && event.button === 0 && event.metaKey && !event.target?.localName?.startsWith("learn-") ? [event.clientX, event.clientY] : null;
+    from = event.isTrusted && event.button === 0 && event[HELD] && !event.target?.localName?.startsWith("learn-") ? [event.clientX, event.clientY] : null;
     linked = Boolean(from) && event.composedPath().some((node) => node.matches?.("a[href]"));
   }, true);
   addEventListener("dragstart", (event) => { if (linked) event.preventDefault(); }, true);
@@ -53,7 +54,7 @@
     const onLink = linked;
     from = null;
     linked = false;
-    if (!start || !event.isTrusted || !event.metaKey) return;
+    if (!start || !event.isTrusted || !event[HELD]) return;
     const clicked = Math.hypot(event.clientX - start[0], event.clientY - start[1]) < 5;
     if (onLink && !clicked) {
       pick(start, [event.clientX, event.clientY]);
