@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Margin</title>
+<style>
+  html, body { margin: 0; overflow: hidden; background: transparent; }
+  svg { position: absolute; left: 0; top: 0; filter: drop-shadow(0 3px 5px #0000004d); }
+</style>
+</head>
+<body>
+<svg id="ball" viewBox="0 0 100 100"></svg>
+<script>
+const asked = new URLSearchParams(location.search);
+const [fromX, fromY, toX, toY, diameter] = ["fromX", "fromY", "toX", "toY", "diameter"].map((name) => Number(asked.get(name)));
+const rim = [[34, 96], [55, 90], [76, 95], [83, 77], [98, 62], [89, 45], [95, 24], [72, 17], [60, 3], [41, 11], [18, 6], [15, 27], [2, 44], [13, 60], [7, 80], [27, 82]];
+const fold = [[44, 71], [70, 66], [73, 38], [50, 27], [28, 44], [49, 51]];
+const [r, f] = [(at) => rim[at], (at) => fold[at]];
+const facets = [
+  [rim, .95],
+  [[r(0), r(1), f(0)], .99], [[r(1), f(1), f(0)], .87], [[r(1), r(2), r(3), f(1)], .97], [[r(3), r(4), f(1)], .83], [[r(4), r(5), f(2), f(1)], .93],
+  [[r(5), r(6), f(2)], 1], [[r(6), r(7), f(2)], .8], [[r(7), r(8), f(3), f(2)], .89], [[r(8), r(9), f(3)], .97], [[r(9), r(10), f(4), f(3)], .84],
+  [[r(10), r(11), f(4)], .94], [[r(11), r(12), f(4)], .78], [[r(12), r(13), f(4)], .91], [[r(13), r(14), r(15), f(0)], 1], [[r(13), f(0), f(4)], .86],
+  [[r(15), r(0), f(0)], .82], [[f(0), f(1), f(5)], .98], [[f(1), f(2), f(5)], .9], [[f(2), f(3), f(5)], .96], [[f(3), f(4), f(5)], .88], [[f(4), f(0), f(5)], .93],
+];
+const ball = document.getElementById("ball");
+ball.setAttribute("width", diameter);
+ball.setAttribute("height", diameter);
+for (const [points, shade] of facets) {
+  const shape = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+  shape.setAttribute("points", points.map(([x, y]) => `${x},${100 - y}`).join(" "));
+  shape.setAttribute("fill", `rgb(${shade * 255},${shade * 255},${shade * 250})`);
+  ball.append(shape);
+}
+const lift = Math.min(Math.max(Math.hypot(toX - fromX, toY - fromY) * .22, 90), 260);
+const topX = (fromX + toX) / 2;
+const topY = Math.max(0, Math.min(fromY, toY) - lift);
+let began;
+function step(now) {
+  began ??= now;
+  const t = Math.min((now - began) / 750, 1);
+  const u = t ** 1.2;
+  const x = (1 - u) ** 2 * fromX + 2 * (1 - u) * u * topX + u * u * toX;
+  const y = (1 - u) ** 2 * fromY + 2 * (1 - u) * u * topY + u * u * toY;
+  const size = 1 - (1 - Math.min(18 / diameter, 1)) * u;
+  ball.style.transform = `translate(${x - diameter / 2}px, ${y - diameter / 2}px) rotate(${u * 648}deg) scale(${size})`;
+  ball.style.opacity = t > .92 ? (1 - t) / .08 : 1;
+  if (t < 1) requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+</script>
+</body>
+</html>

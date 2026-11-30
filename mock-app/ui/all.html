@@ -18,14 +18,14 @@
 </header>
 
 <div id="notice" role="status" hidden>
-  <div><strong>New: notes now fade</strong><p>A note fades over a week, then moves to your Mac's Trash. Click or edit it to start a new week. You can turn this off in Settings.</p></div>
+  <div><strong>New: notes now fade</strong><p data-windows="A note fades over a week, then moves to the Recycle Bin. Click or edit it to start a new week. You can turn this off in Settings.">A note fades over a week, then moves to your Mac's Trash. Click or edit it to start a new week. You can turn this off in Settings.</p></div>
   <button id="told" type="button" class="pill">Got it</button>
 </div>
 
 <section id="tab-notes">
   <div class="tools">
     <input id="find" type="search" placeholder="Search notes" aria-label="Search notes">
-    <button id="all" type="button" class="pill" title="⌘A">Select all</button>
+    <button id="all" type="button" class="pill" title="⌘A" data-windows-title="Ctrl+A">Select all</button>
   </div>
   <div id="sites" aria-label="Websites"></div>
   <div id="style" hidden>
@@ -49,12 +49,12 @@
     </div>
     <p id="folder-problem" class="problem" hidden>Margin couldn't put its folder in your home folder. Rename or remove any other “Margin Extension” folder there, then open Margin again.</p>
     <ol class="steps">
-      <li><strong>Open your browser's extensions page.</strong> Type <code>chrome://extensions</code> in the address bar and press Return.</li>
+      <li><strong>Open your browser's extensions page.</strong> Type <code>chrome://extensions</code> in the address bar and press <span data-windows="Enter">Return</span>.</li>
       <li><strong>Turn on Developer mode</strong> if you see that switch, usually at the top right.</li>
-      <li><strong>Drag the Margin Extension folder onto that page.</strong> You can also click Load unpacked and choose the folder. It is in your home folder.
+      <li><strong>Drag the Margin Extension folder onto that page.</strong> You can also click Load unpacked and choose the folder. <span data-windows="It is in your user folder.">It is in your home folder.</span>
         <button id="folder" type="button" class="pill native">Show the folder</button></li>
       <li><strong>Pin Margin</strong> from the puzzle-piece menu, so its button is easy to reach.</li>
-      <li><strong>Try it.</strong> Open <a id="demo" href="/demo" target="_blank" rel="noreferrer">the practice page</a>, hold <kbd>⌘</kbd> while you highlight a sentence. If it opens in Safari, copy the address into the browser where you added Margin.</li>
+      <li><strong>Try it.</strong> Open <a id="demo" href="/demo" target="_blank" rel="noreferrer">the practice page</a>, hold <kbd data-windows="Ctrl">⌘</kbd> while you highlight a sentence. If it opens in <span data-windows="another browser">Safari</span>, copy the address into the browser where you added Margin.</li>
     </ol>
   </div>
 </section>
@@ -75,15 +75,15 @@
       <button id="compact" type="button" class="switch" data-set="compact" role="switch" aria-checked="false" aria-label="Compact text"></button>
     </div>
     <div class="row native">
-      <div><h3>Crumple deleted notes</h3><p>Watch a deleted note fly into the Trash.</p></div>
+      <div><h3>Crumple deleted notes</h3><p data-windows="Watch a deleted note fly to the Recycle Bin.">Watch a deleted note fly into the Trash.</p></div>
       <button id="toss" type="button" class="switch" data-set="toss" role="switch" aria-checked="false" aria-label="Crumple deleted notes"></button>
     </div>
     <div class="row native">
-      <div><h3>Fade old notes</h3><p>A note fades over a week, then moves to the Trash. Click or edit it to start its week again.</p></div>
+      <div><h3>Fade old notes</h3><p data-windows="A note fades over a week, then moves to the Recycle Bin. Click or edit it to start its week again.">A note fades over a week, then moves to the Trash. Click or edit it to start its week again.</p></div>
       <button id="fading" type="button" class="switch" data-set="fading" role="switch" aria-checked="true" aria-label="Fade old notes"></button>
     </div>
     <div class="row native">
-      <div><h3>Show notes on screen <kbd>⌃⌥L</kbd></h3><p>Hide them when you need the room.</p></div>
+      <div><h3>Show notes on screen <kbd data-windows="Ctrl+Alt+L">⌃⌥L</kbd></h3><p>Hide them when you need the room.</p></div>
       <button id="shown" type="button" class="switch" data-set="shown" role="switch" aria-checked="true" aria-label="Show notes on screen"></button>
     </div>
     <div class="row native">
@@ -96,14 +96,14 @@
     </div>
 
     <h2>Keys</h2>
-    <div class="row"><div><h3>Save a highlight <kbd>⌘</kbd> highlight</h3><p>In your browser, hold <kbd>⌘</kbd> while you highlight. The note appears on your screen, where you can edit it.</p></div></div>
-    <div class="row"><div><h3>Write your own note <kbd>⌘</kbd> double-click</h3><p>In your browser, hold <kbd>⌘</kbd> and double-click a blank spot on a page. Press Return or click elsewhere to finish.</p></div></div>
-    <div class="row"><div><h3>Open this window <kbd>⌃⌥N</kbd></h3><p>Also in the note icon in your menu bar.</p></div></div>
-    <div class="row"><div><h3>Group notes</h3><p>Drop one note right on top of another. Press <kbd>⌘Z</kbd> right after to undo, or hold <kbd>⌥</kbd> and drag to take the top note out.</p></div></div>
+    <div class="row"><div><h3>Save a highlight <kbd data-windows="Ctrl">⌘</kbd> highlight</h3><p>In your browser, hold <kbd data-windows="Ctrl">⌘</kbd> while you highlight. The note appears on your screen, where you can edit it.</p></div></div>
+    <div class="row"><div><h3>Write your own note <kbd data-windows="Ctrl">⌘</kbd> double-click</h3><p>In your browser, hold <kbd data-windows="Ctrl">⌘</kbd> and double-click a blank spot on a page. Press <span data-windows="Enter">Return</span> or click elsewhere to finish.</p></div></div>
+    <div class="row"><div><h3>Open this window <kbd data-windows="Ctrl+Alt+N">⌃⌥N</kbd></h3><p data-windows="Also in the note icon near the clock.">Also in the note icon in your menu bar.</p></div></div>
+    <div class="row"><div><h3>Group notes</h3><p>Drop one note right on top of another. Press <kbd data-windows="Ctrl+Z">⌘Z</kbd> right after to undo, or hold <kbd data-windows="Alt">⌥</kbd> and drag to take the top note out.</p></div></div>
 
     <h2 class="native">General</h2>
     <div class="row native">
-      <div><h3>Open Margin when you log in</h3><p>So your notes are there when you start your Mac.</p></div>
+      <div><h3>Open Margin when you log in</h3><p data-windows="So your notes are there when you start your computer.">So your notes are there when you start your Mac.</p></div>
       <button id="login" type="button" class="switch" data-set="login" role="switch" aria-checked="false" aria-label="Open Margin when you log in"></button>
     </div>
     <div class="row native"><div><h3>Quit Margin</h3><p>Your notes are saved. They keep ageing while Margin is closed.</p></div><button id="quit" type="button" class="pill">Quit</button></div>
@@ -112,7 +112,7 @@
 
 <div id="bar" hidden>
   <span></span>
-  <button id="remove" type="button" class="pill danger">Move to Trash</button>
+  <button id="remove" type="button" class="pill danger" data-windows="Move to Recycle Bin">Move to Trash</button>
   <button id="done" type="button" class="pill">Cancel</button>
 </div>
 <script src="/types.js"></script>

@@ -16,7 +16,7 @@
 </head>
 <body>
 <div class="try">
-  <strong>Try it.</strong> Hold <kbd>⌘</kbd> while you highlight any sentence below. Or click the <strong>Margin</strong> button in your browser's toolbar, highlight a sentence and click <strong>Save note</strong>.
+  <strong>Try it.</strong> Hold <kbd id="key">⌘</kbd> while you highlight any sentence below. Or click the <strong>Margin</strong> button in your browser's toolbar, highlight a sentence and click <strong>Save note</strong>.
 </div>
 <article>
   <div class="by">Field Notes, a made-up blog for testing Margin</div>
@@ -34,5 +34,6 @@
   <h2>Handing off whole jobs</h2>
   <p>Larger systems hand whole jobs to a subagent, which works in a fresh context and reports back. The main agent sees only the report, so its own context stays small.</p>
 </article>
+<script>if (navigator.platform.startsWith("Win")) document.getElementById("key").textContent = "Ctrl";</script>
 </body>
 </html>

@@ -131,7 +131,7 @@ if (!window.__learnOffer?.alive()) {
     roots = event.composedPath().filter((node) => node instanceof ShadowRoot);
     setTimeout(() => { if (changed) show(); }, 10);
   };
-  listen(window, "mouseup", (event) => { if (!ours(event) && !event.metaKey) lookSoon(event); }, { capture: true });
+  listen(window, "mouseup", (event) => { if (!ours(event) && !event[navigator.platform.startsWith("Win") ? "ctrlKey" : "metaKey"]) lookSoon(event); }, { capture: true });
   listen(window, "keyup", (event) => { if (!ours(event) && (event.shiftKey || event.key === "Shift")) lookSoon(event); }, { capture: true });
   listen(window, "keydown", (event) => { if (event.key === "Escape") putAway(); }, { capture: true });
   listen(window, "scroll", ({ target }) => {
