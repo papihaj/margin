@@ -10,5 +10,9 @@ cp ui/* "$app/Resources/web/"
 cp extension/*.js extension/manifest.json "$app/Resources/extension/"
 cp extension/icons/*.png "$app/Resources/extension/icons/"
 swiftc -swift-version 5 -O -target arm64-apple-macos14.0 desktop/*.swift -o "$app/MacOS/Margin"
-codesign --force --sign - build/Margin.app
+if [ -n "$MARGIN_SIGN_ID" ]; then
+  codesign --force --options runtime --timestamp --sign "$MARGIN_SIGN_ID" build/Margin.app
+else
+  codesign --force --sign - build/Margin.app
+fi
 echo "built build/Margin.app"

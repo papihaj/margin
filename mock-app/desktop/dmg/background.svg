@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="440" viewBox="0 0 660 440" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <rect width="660" height="440" fill="#fffaf0"/>
+  <text x="330" y="62" text-anchor="middle" font-size="26" font-weight="600" fill="#3b3310">Drag Margin to Applications</text>
+  <text x="330" y="88" text-anchor="middle" font-size="14" fill="#7a6a2a">Then open it from your Applications folder.</text>
+  <!-- arrow between the two icons (app at x=170, Applications at x=490) -->
+  <g fill="none" stroke="#f2c230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M262 175h128"/>
+    <path d="M366 150l26 25-26 25"/>
+  </g>
+  <!-- first-open help -->
+  <rect x="40" y="318" width="580" height="86" rx="14" fill="#ffe169" opacity=".45"/>
+  <text x="60" y="345" font-size="14" font-weight="600" fill="#3b3310">First time you open it</text>
+  <text x="60" y="368" font-size="13" fill="#5b4c14">Your Mac may say it could not check Margin. Click Done (Cancel on macOS 14).</text>
+  <text x="60" y="388" font-size="13" fill="#5b4c14">Then open System Settings › Privacy &amp; Security, scroll down and click Open Anyway.</text>
+</svg>

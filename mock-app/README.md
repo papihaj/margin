@@ -7,6 +7,16 @@ You need a Mac with an Apple chip, macOS 14 or later and the Xcode command line 
     ./start.sh                 # build the app and run it
     sh desktop/release.sh      # build build/Margin.dmg
 
+`release.sh` makes the install window (the picture is `desktop/dmg/background.svg`;
+export it again to `background.png` and `background@2x.png` after editing).
+It runs Finder, so it needs a logged-in Mac.
+
+Without an Apple Developer ID, Mac asks people to click **Open Anyway** the first
+time, and the install window says how. To skip that, set `MARGIN_SIGN_ID` to your
+Developer ID Application certificate and `MARGIN_NOTARY_PROFILE` to a saved
+`notarytool` profile before running `release.sh`. It then signs, notarizes and
+staples the app and the disk image.
+
 | Folder | What is in it |
 |---|---|
 | `desktop` | The Mac app, including the local service the extension saves to |
