@@ -14,6 +14,7 @@ globalThis.learnPaper = (() => {
   `;
   const page = (url) => String(url ?? "").replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
   const make = (tag, className, textContent = "") => Object.assign(document.createElement(tag), { className, textContent });
+  const lightness = (hex) => ([1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).reduce((sum, part, at) => sum + part * [0.299, 0.587, 0.114][at], 0)) / 255;
   function pale(hex) {
     let rgb = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
     const brightness = () => (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
@@ -22,7 +23,13 @@ globalThis.learnPaper = (() => {
   }
   function blank(style, look) {
     const sheet = make("div", `paper style-${style}`);
-    if (look) sheet.style.setProperty("--accent", pale(look.accent));
+    if (look) {
+      sheet.style.setProperty("--accent", pale(look.accent));
+      if (/^#[0-9a-f]{6}$/i.test(look.paper ?? "") && lightness(look.paper) < 0.35) {
+        sheet.style.setProperty("--paper", look.paper);
+        sheet.style.setProperty("--ink", "#f1efe9");
+      }
+    }
     return sheet;
   }
   function build(note, style = note.style || "fold", look = note.look) {
