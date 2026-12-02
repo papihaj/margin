@@ -102,6 +102,7 @@ function readPapers(file) {
 }
 
 function siteOf(address) {
+  if (address === "") return "Notes";
   try {
     const host = new URL(address).hostname.toLowerCase();
     if (!host) return address;
@@ -320,7 +321,8 @@ class Library {
 
   add({ url, title, text, look }) {
     const address = (isText(url) ? url : "").slice(0, LONGEST_ADDRESS);
-    if (!/^https?:\/\//i.test(address)) throw new Refused(400, "Only web pages can be saved.");
+    const own = url === "";
+    if (!own && !/^https?:\/\//i.test(address)) throw new Refused(400, "Only web pages can be saved.");
     const saying = this.words(text);
     return this.change(() => {
       const name = siteOf(address);
@@ -330,7 +332,7 @@ class Library {
       }
       const page = pageKey(address);
       const words = sameWords(saying);
-      const same = this.shelf.notes.find((one) => pageKey(one.url) === page && sameWords(one.text) === words);
+      const same = own ? null : this.shelf.notes.find((one) => pageKey(one.url) === page && sameWords(one.text) === words);
       if (same) {
         const pile = this.members(same);
         const top = Math.max(...pile.map((one) => one.z)) + 1;

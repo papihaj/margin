@@ -19,7 +19,7 @@ nav span { margin-left: 3px; color: var(--soft); font-weight: 400; }
 
 .tools { display: flex; gap: 10px; padding: 4px 32px 0; }
 #find { flex: 1; max-width: 340px; height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill); }
-.tools .pill { margin-left: auto; }
+.tools #new { margin-left: auto; }
 .pill { height: 30px; padding: 0 15px; border: 0; border-radius: 999px; background: var(--fill); font-size: 12px; font-weight: 600; }
 .pill:hover { background: #e8e8eb; }
 .pill.danger { background: #fdeceb; color: #c1271d; }

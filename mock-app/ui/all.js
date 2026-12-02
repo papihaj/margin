@@ -49,6 +49,25 @@ async function removePicked() {
   await load();
 }
 
+function newNote() {
+  const open = [...rows.values()].find((row) => row.fresh);
+  if (open) return open.words.focus();
+  site = null;
+  find.value = "";
+  localStorage.removeItem(draftKey("new"));
+  const row = Object.assign(makeRow({ id: "new", text: "", url: "", style: "", look: null }), { fresh: true, url: "", site: "Notes" });
+  row.sheet.querySelector(".link").target = native ? "_self" : "_blank";
+  row.words.dataset.hint = "Write a note";
+  row.words.addEventListener("blur", () => {
+    if (row.fresh && !typed(row)) { row.sheet.remove(); rows.delete("new"); filter(); paint(); }
+  });
+  rows.set("new", row);
+  list.prepend(row.sheet);
+  filter();
+  row.words.focus();
+}
+
+document.getElementById("new").addEventListener("click", newNote);
 document.getElementById("all").addEventListener("click", selectAll);
 document.getElementById("remove").addEventListener("click", removePicked);
 document.getElementById("done").addEventListener("click", clear);
@@ -132,9 +151,11 @@ function showSites(notes) {
 function show(notes) {
   const ids = new Set(notes.map((note) => note.id));
   for (const [id, row] of rows) {
-    if (!ids.has(id)) { row.sheet.remove(); rows.delete(id); picked.delete(id); }
+    if (!ids.has(id) && !row.fresh) { row.sheet.remove(); rows.delete(id); picked.delete(id); }
   }
-  [...notes].sort((a, b) => b.createdAt - a.createdAt).forEach((note, index) => {
+  const lead = [...rows.values()].filter((row) => row.fresh).length;
+  [...notes].sort((a, b) => b.createdAt - a.createdAt).forEach((note, at) => {
+    const index = at + lead;
     let row = rows.get(note.id);
     if (!row || (row.looks !== JSON.stringify(lookOf(note)) && !editing(row))) {
       const next = Object.assign(makeRow(note), { url: note.url, site: note.site });

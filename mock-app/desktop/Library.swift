@@ -200,6 +200,7 @@ struct Papers {
 }
 
 func siteOf(_ address: String) -> String {
+    if address.isEmpty { return "Notes" }
     guard let host = URLComponents(string: address)?.host?.lowercased(), !host.isEmpty else { return address }
     return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
 }
@@ -397,7 +398,8 @@ final class Library {
 
     func add(url: Any?, title: Any?, text: Any?, look: Any?) throws -> (status: String, note: Note) {
         let address = String(((url as? String) ?? "").prefix(Library.longestAddress))
-        guard address.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil else { throw Refused(400, "Only web pages can be saved.") }
+        let own = (url as? String) == ""
+        guard own || address.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil else { throw Refused(400, "Only web pages can be saved.") }
         let saying = try words(text)
         return try change {
             let name = siteOf(address)
@@ -407,7 +409,7 @@ final class Library {
             }
             let page = pageKey(address)
             let words = sameWords(saying)
-            if let same = shelf.notes.first(where: { pageKey($0.url) == page && sameWords($0.text) == words }) {
+            if !own, let same = shelf.notes.first(where: { pageKey($0.url) == page && sameWords($0.text) == words }) {
                 let pile = members(of: same)
                 let top = pile.map(\.z).max()! + 1
                 for at in shelf.notes.indices where pile.contains(where: { $0.id == shelf.notes[at].id }) {

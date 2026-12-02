@@ -35,7 +35,8 @@ globalThis.learnPaper = (() => {
   function build(note, style = note.style || "fold", look = note.look) {
     const sheet = blank(style, look);
     const words = make("div", "words", note.text ?? "");
-    const link = make(/^https?:\/\//i.test(note.url) ? "a" : "div", "link", `↗ ${page(note.url)}`);
+    const link = make(/^https?:\/\//i.test(note.url) ? "a" : "div", "link", note.url ? `↗ ${page(note.url)}` : "");
+    if (!note.url) link.style.display = "none";
     if (link.tagName === "A") Object.assign(link, { href: note.url, title: `${note.title ?? ""}\n${note.url}`, rel: "noreferrer", target: "_self" });
     sheet.append(words, link);
     return { sheet, words, link };
