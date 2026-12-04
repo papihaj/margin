@@ -40,12 +40,26 @@ function warn(row, problem) {
 
 async function save(row, options) {
   clearTimeout(row.timer);
+  if (row.adding) {
+    await row.adding.catch(() => {});
+    return save(row, options);
+  }
   const text = typed(row);
   if (!row.dirty || !text) return;
   const most = Math.max(LIMIT, row.saved.length);
   if (text.length > most) return warn(row, `Too long by ${text.length - most}, not saved`);
   try {
-    await api("/api/notes/update", { id: row.id, text }, options);
+    if (row.fresh) {
+      row.adding = api("/api/notes/add", { url: "", title: "", text }, options);
+      const { note } = await row.adding.finally(() => { row.adding = null; });
+      localStorage.removeItem(draftKey(row.id));
+      rows.delete(row.id);
+      row.id = note.id;
+      row.fresh = false;
+      rows.set(row.id, row);
+    } else {
+      await api("/api/notes/update", { id: row.id, text }, options);
+    }
     row.saved = text;
     if (typed(row) === text) {
       row.dirty = false;
@@ -70,19 +84,19 @@ function makeRow(note) {
   words.addEventListener("input", () => {
     row.dirty = true;
     const text = typed(row);
-    if (text) localStorage.setItem(draftKey(note.id), JSON.stringify({ text, base: row.saved }));
-    else localStorage.removeItem(draftKey(note.id));
+    if (text) localStorage.setItem(draftKey(row.id), JSON.stringify({ text, base: row.saved }));
+    else localStorage.removeItem(draftKey(row.id));
     clearTimeout(row.timer);
     row.timer = setTimeout(() => save(row), 500);
   });
-  words.addEventListener("focus", () => native?.postMessage({ cmd: "typing", id: note.id }));
+  words.addEventListener("focus", () => native?.postMessage({ cmd: "typing", id: row.id }));
   words.addEventListener("blur", () => {
     native?.postMessage({ cmd: "typing", id: "" });
     if (typed(row)) return save(row);
     if (!document.hasFocus()) return;
     words.textContent = row.saved;
     row.dirty = false;
-    localStorage.removeItem(draftKey(note.id));
+    localStorage.removeItem(draftKey(row.id));
   });
   words.addEventListener("keydown", (event) => { if (event.key === "Escape") words.blur(); });
   const remove = Object.assign(document.createElement("button"), { type: "button", className: "delete", textContent: "✕", title: `Move this note to the ${onWindows ? "Recycle Bin" : "Trash"}` });
@@ -90,9 +104,9 @@ function makeRow(note) {
     remove.disabled = true;
     row.leaving = (async () => {
       await save(row);
-      const tossed = await window.crumple?.(sheet, note.id).catch(() => null);
+      const tossed = await window.crumple?.(sheet, row.id).catch(() => null);
       try {
-        await api("/api/notes/delete", { id: note.id });
+        await api("/api/notes/delete", { id: row.id });
       } catch {
         tossed?.undo();
         remove.disabled = false;
@@ -100,7 +114,7 @@ function makeRow(note) {
         return;
       }
       tossed?.done();
-      if (!row.dirty) localStorage.removeItem(draftKey(note.id));
+      if (!row.dirty) localStorage.removeItem(draftKey(row.id));
       changed();
       dispatchEvent(new Event("note-deleted"));
     })();

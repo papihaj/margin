@@ -4,6 +4,7 @@ final class Flight {
     private static var airborne: [ObjectIdentifier: Flight] = [:]
     private let panel: NSPanel
     private let ball = CALayer()
+    private let kind: String
     private var timer: Timer?
 
     static func trash(near point: NSPoint) -> NSPoint {
@@ -53,13 +54,61 @@ final class Flight {
         }
     }
 
-    static func start(from: NSPoint, diameter: CGFloat, sound: Bool, landed: @escaping (NSPoint) -> Void) {
-        let flight = Flight(diameter: diameter)
+    private static func shape(_ diameter: CGFloat, _ draw: @escaping ((CGFloat, CGFloat) -> NSPoint) -> Void) -> NSImage {
+        NSImage(size: NSSize(width: diameter, height: diameter), flipped: false) { box in
+            draw { NSPoint(x: box.minX + $0 * diameter / 100, y: box.minY + $1 * diameter / 100) }
+            return true
+        }
+    }
+
+    private static func polygon(_ points: [NSPoint], _ colour: NSColor) {
+        let path = NSBezierPath()
+        path.move(to: points[0])
+        points.dropFirst().forEach { path.line(to: $0) }
+        path.close()
+        colour.setFill()
+        path.fill()
+    }
+
+    private static func dot(_ centre: NSPoint, _ radius: CGFloat, _ colour: NSColor) {
+        colour.setFill()
+        NSBezierPath(ovalIn: NSRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)).fill()
+    }
+
+    private static func plane(_ diameter: CGFloat) -> NSImage {
+        shape(diameter) { at in
+            polygon([at(0, 85), at(100, 50), at(22, 50)], NSColor(white: 0.98, alpha: 1))
+            polygon([at(22, 50), at(100, 50), at(0, 15)], NSColor(white: 0.84, alpha: 1))
+            polygon([at(22, 50), at(100, 50), at(14, 34)], NSColor(white: 0.74, alpha: 1))
+        }
+    }
+
+    private static func snow(_ diameter: CGFloat) -> NSImage {
+        shape(diameter) { at in
+            dot(at(50, 50), diameter * 0.46, NSColor(srgbRed: 0.77, green: 0.85, blue: 0.92, alpha: 1))
+            dot(at(46, 55), diameter * 0.39, NSColor(srgbRed: 0.93, green: 0.96, blue: 0.98, alpha: 1))
+            dot(at(38, 64), diameter * 0.2, .white)
+        }
+    }
+
+    private static func flakes(_ diameter: CGFloat) -> NSImage {
+        shape(diameter) { at in
+            for flake in 0..<9 {
+                let angle = CGFloat(flake) / 9 * 2 * .pi
+                let reach: CGFloat = flake % 2 == 1 ? 40 : 24
+                dot(at(50 + reach * cos(angle), 50 + reach * sin(angle)), diameter * (flake % 3 == 0 ? 0.09 : 0.06), .white)
+            }
+        }
+    }
+
+    static func start(from: NSPoint, diameter: CGFloat, kind: String, sound: Bool, landed: @escaping (NSPoint) -> Void) {
+        let flight = Flight(diameter: diameter, kind: kind)
         airborne[ObjectIdentifier(flight)] = flight
         flight.go(from: from, to: trash(near: from), diameter: diameter, sound: sound, landed: landed)
     }
 
-    private init(diameter: CGFloat) {
+    private init(diameter: CGFloat, kind: String) {
+        self.kind = kind
         let side = (diameter * 1.5).rounded()
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: side, height: side), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -73,7 +122,7 @@ final class Flight {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: side, height: side))
         view.wantsLayer = true
         ball.frame = NSRect(x: (side - diameter) / 2, y: (side - diameter) / 2, width: diameter, height: diameter)
-        ball.contents = Flight.paper(diameter)
+        ball.contents = kind == "plane" ? Flight.plane(diameter) : kind == "snowball" ? Flight.snow(diameter) : Flight.paper(diameter)
         ball.shadowOpacity = 0.3
         ball.shadowRadius = 5
         ball.shadowOffset = CGSize(width: 0, height: -3)
@@ -98,13 +147,23 @@ final class Flight {
             let y: CGFloat = near * from.y + middle * top.y + far * to.y
             let at = NSPoint(x: x, y: y)
             panel.setFrameOrigin(NSPoint(x: at.x - half, y: at.y - half))
-            let size = 1 - (1 - min(18 / diameter, 1)) * u
+            let end: CGFloat = kind == "plane" || kind == "snowball" ? 30 : 18
+            let size = 1 - (1 - min(end / diameter, 1)) * u
+            let across: CGFloat = (1 - u) * (top.x - from.x) + u * (to.x - top.x)
+            let up: CGFloat = (1 - u) * (top.y - from.y) + u * (to.y - top.y)
+            let turn: CGFloat = kind == "plane" ? atan2(up, across) + sin(u * 4 * .pi) * 0.12 : -u * (kind == "snowball" ? 2 : 3.6) * .pi
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            ball.setAffineTransform(CGAffineTransform(rotationAngle: -u * 3.6 * .pi).scaledBy(x: size, y: size))
-            ball.opacity = Float(t > 0.92 ? (1 - t) / 0.08 : 1)
+            ball.setAffineTransform(CGAffineTransform(rotationAngle: turn).scaledBy(x: size, y: size))
+            ball.opacity = Float(kind != "snowball" && t > 0.92 ? (1 - t) / 0.08 : 1)
+            if kind == "snowball" && t == 1 {
+                let burst = CGFloat(min((CACurrentMediaTime() - began - 0.75) / 0.25, 1))
+                ball.contents = Flight.flakes(diameter)
+                ball.setAffineTransform(CGAffineTransform(scaleX: 0.35 + burst * 0.65, y: 0.35 + burst * 0.65))
+                ball.opacity = Float(1 - burst)
+            }
             CATransaction.commit()
-            if t < 1 { return }
+            if t < 1 || (kind == "snowball" && CACurrentMediaTime() - began < 1) { return }
             timer.invalidate()
             panel.close()
             if sound && UserDefaults.standard.object(forKey: "com.apple.sound.uiaudio.enabled") as? Int != 0 {

@@ -191,7 +191,7 @@ async function save(tab, picked, framed, empty) {
     if (!wanted()) return;
     const zoom = await ext.tabs.getZoom(tab.id).catch(() => 1);
     const size = (site.size ?? 1) / (zoom || 1);
-    return inPage(tab, { type: "own", style: site.style, look, url: found.url, title: found.title, kept, at: empty?.at, size, compact: site.compact });
+    return inPage(tab, { type: "own", style: site.style, look, url: found.url, title: found.title, kept, at: empty?.at, size, compact: site.compact, dark: site.dark });
   }
   const result = await api("/api/notes/add", { url: found.url, title: found.title, text: found.highlight, look }, SOON);
   if (!wanted()) return;

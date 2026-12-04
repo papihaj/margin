@@ -59,7 +59,7 @@ final class Routes {
     let extensionFolder: URL
     private(set) var browserSeen: Date?
     var onBrowser: () -> Void = {}
-    var noteLook: () -> (size: Double, compact: Bool) = { (1, false) }
+    var noteLook: () -> (size: Double, compact: Bool, dark: Bool) = { (1, false, false) }
 
     init(library: Library, resources: URL, extensionFolder: URL) {
         self.library = library
@@ -126,7 +126,7 @@ final class Routes {
         case "GET /api/style":
             let found = library.preview(url: request.query["url"] ?? "")
             let shape = noteLook()
-            return .json(["style": found.style, "look": found.look.map { encoded($0) } ?? NSNull(), "size": shape.size, "compact": shape.compact])
+            return .json(["style": found.style, "look": found.look.map { encoded($0) } ?? NSNull(), "size": shape.size, "compact": shape.compact, "dark": shape.dark])
         case "GET /api/extension-version":
             let version = folderVersion(extensionFolder) ?? folderVersion(resources.appendingPathComponent("extension"))
             return .json(["version": version.map { $0 as Any } ?? NSNull()])

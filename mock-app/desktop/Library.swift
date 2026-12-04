@@ -181,6 +181,7 @@ struct Refused: Error {
 struct Papers {
     let order: [String]
     let everyday: [String]
+    let holiday: [String]
 
     init(file: URL) throws {
         let text = try String(contentsOf: file, encoding: .utf8)
@@ -195,11 +196,13 @@ struct Papers {
         }
         order = mixed(families)
         everyday = mixed(families.filter { $0.first as? String != "Holiday" })
+        holiday = mixed(families.filter { $0.first as? String == "Holiday" })
         if everyday.isEmpty { throw Refused(500, "The note designs could not be read.") }
     }
 }
 
 func siteOf(_ address: String) -> String {
+    if address.isEmpty { return "Notes" }
     guard let host = URLComponents(string: address)?.host?.lowercased(), !host.isEmpty else { return address }
     return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
 }
@@ -306,8 +309,9 @@ final class Library {
 
     private func pick(for name: String, avoiding sites: [String: Site]) -> String {
         let used = Dictionary(sites.values.map { ($0.style, 1) }, uniquingKeysWith: +)
-        let fewest = papers.everyday.map { used[$0, default: 0] }.min()
-        let free = papers.everyday.filter { used[$0, default: 0] == fewest }
+        let choices = !papers.holiday.isEmpty && Calendar(identifier: .gregorian).component(.month, from: Date()) == 12 && Int.random(in: 0..<5) == 0 ? papers.holiday : papers.everyday
+        let fewest = choices.map { used[$0, default: 0] }.min()
+        let free = choices.filter { used[$0, default: 0] == fewest }
         return free.min { "\(name) \($0)".hashValue < "\(name) \($1)".hashValue } ?? "fold"
     }
 
@@ -397,7 +401,8 @@ final class Library {
 
     func add(url: Any?, title: Any?, text: Any?, look: Any?) throws -> (status: String, note: Note) {
         let address = String(((url as? String) ?? "").prefix(Library.longestAddress))
-        guard address.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil else { throw Refused(400, "Only web pages can be saved.") }
+        let own = (url as? String) == ""
+        guard own || address.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil else { throw Refused(400, "Only web pages can be saved.") }
         let saying = try words(text)
         return try change {
             let name = siteOf(address)
@@ -407,7 +412,7 @@ final class Library {
             }
             let page = pageKey(address)
             let words = sameWords(saying)
-            if let same = shelf.notes.first(where: { pageKey($0.url) == page && sameWords($0.text) == words }) {
+            if !own, let same = shelf.notes.first(where: { pageKey($0.url) == page && sameWords($0.text) == words }) {
                 let pile = members(of: same)
                 let top = pile.map(\.z).max()! + 1
                 for at in shelf.notes.indices where pile.contains(where: { $0.id == shelf.notes[at].id }) {

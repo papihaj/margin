@@ -255,7 +255,7 @@ if (!window.__learn?.alive()) {
     else write();
   }
 
-  function writer({ url, title, kept, style = "fold", look, at, size = 1, compact }) {
+  function writer({ url, title, kept, style = "fold", look, at, size = 1, compact, dark }) {
     if (open?.own && open.card.isConnected) {
       open.own.focus({ preventScroll: true });
       return caretToEnd(open.own);
@@ -271,6 +271,7 @@ if (!window.__learn?.alive()) {
     const card = placeNote(sheet, spot ? { left: spot.x + 12, top: spot.y + 12 } : { left: innerWidth / 2 - 99, top: innerHeight / 2 - 99 });
     open.own = words;
     card.classList.toggle("compact", Boolean(compact));
+    card.classList.toggle("dark", Boolean(dark));
     card.querySelector(".shut").style.zoom = size;
     let adding = false;
     const tell = (textContent) => Object.assign(link, { textContent, className: "link warn" });

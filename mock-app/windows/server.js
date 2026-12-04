@@ -66,7 +66,7 @@ class Routes {
     this.extensionFolder = extensionFolder;
     this.browserSeen = null;
     this.onBrowser = () => {};
-    this.noteLook = () => ({ size: 1, compact: false });
+    this.noteLook = () => ({ size: 1, compact: false, dark: false });
   }
 
   async answer(request, port) {
