@@ -100,6 +100,7 @@ final class NoteWindow {
     private var sent = ""
     var compact = false { didSet { push() } }
     var tossing = false { didSet { push() } }
+    var dark = false { didSet { push() } }
     var shape = Shape() {
         didSet {
             zoom()
@@ -146,7 +147,7 @@ final class NoteWindow {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard ready, let web, let data = try? encoder.encode(notes) else { return }
-        let call = "window.show(\(String(decoding: data, as: UTF8.self)), \(compact), \(tossing))"
+        let call = "window.show(\(String(decoding: data, as: UTF8.self)), \(compact), \(tossing), \(dark))"
         if call == sent { return }
         sent = call
         web.evaluateJavaScript(call, completionHandler: nil)
@@ -182,7 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var hostReady = false
     var waiting: [NoteWindow] = []
     var leaving: [NoteWindow] = []
-    var crumpled: Set<String> = []
+    var crumpled: [String: String] = [:]
     var landed: [NSPoint] = []
     var restarts: [Date] = []
     var restarting = false
@@ -200,6 +201,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         get { settings.bool(forKey: "compact") }
         set { settings.set(newValue, forKey: "compact") }
     }
+    var dark: Bool {
+        get { settings.bool(forKey: "dark") }
+        set { settings.set(newValue, forKey: "dark") }
+    }
     var tossing: Bool {
         get { settings.object(forKey: "toss") as? Bool ?? !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
         set { settings.set(newValue, forKey: "toss") }
@@ -216,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             return fail("Margin can't open your notes.", (error as? Refused)?.message ?? error.localizedDescription)
         }
         Placement.scale = AppDelegate.sizes[size]!
-        routes.noteLook = { [unowned self] in (Double(AppDelegate.sizes[size]!), compact) }
+        routes.noteLook = { [unowned self] in (Double(AppDelegate.sizes[size]!), compact, dark) }
         server = Server(routes: routes)
         server.start(port: wantedPort) { ready in
             guard ready else { return self.fail("Margin can't start.", "If Margin is already open, use the note icon in your menu bar. If not, another app is using port \(wantedPort), which Margin needs.") }
@@ -287,11 +292,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     }
 
     func toss(_ ids: [String]) {
-        for id in ids where crumpled.remove(id) != nil {
+        for id in ids {
+            guard let kind = crumpled.removeValue(forKey: id) else { continue }
             guard let window = windows.first(where: { $0.ids.contains(id) && $0.panel.isVisible }) else { continue }
             let frame = window.panel.frame
             let diameter: CGFloat = 62 * Placement.zoom(window.shape)
-            Flight.start(from: NSPoint(x: frame.midX, y: frame.midY), diameter: diameter, sound: testFolder == nil) { [weak self] in self?.landed.append($0) }
+            Flight.start(from: NSPoint(x: frame.midX, y: frame.midY), diameter: diameter, kind: kind, sound: testFolder == nil) { [weak self] in self?.landed.append($0) }
         }
     }
 
@@ -368,6 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     func makeWindow(key: String, frame: NSRect, shape: Shape) -> NoteWindow {
         let window = NoteWindow(key: key, frame: frame, shape: shape, onTop: onTop)
         window.compact = compact
+        window.dark = dark
         window.tossing = tossing
         requestView(for: window)
         return window
@@ -651,7 +658,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "toss": tossing, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "dark": dark, "toss": tossing, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -660,6 +667,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "onTop":
             onTop = value as? Bool ?? true
             redraw()
+        case "dark":
+            dark = value as? Bool ?? false
+            windows.forEach { $0.dark = dark }
         case "compact":
             compact = value as? Bool ?? false
             windows.forEach { $0.compact = compact }
@@ -746,7 +756,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             return startDrag(window, id: body["id"] as? String ?? "", whole: body["whole"] as? Bool ?? false)
         }
         if body["cmd"] as? String == "crumpled" {
-            if windows.contains(where: { $0.web === message.webView }) { crumpled.insert(body["id"] as? String ?? "") }
+            if windows.contains(where: { $0.web === message.webView }) { crumpled[body["id"] as? String ?? ""] = body["kind"] as? String ?? "ball" }
             return
         }
         if body["cmd"] as? String == "resize" {

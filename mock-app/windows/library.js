@@ -98,7 +98,8 @@ function readPapers(file) {
   const order = mixed(families);
   const everyday = mixed(families.filter((family) => family[0] !== "Holiday"));
   if (!everyday.length) throw new Refused(500, "The note designs could not be read.");
-  return { order, everyday };
+  const holiday = mixed(families.filter((family) => family[0] === "Holiday"));
+  return { order, everyday, holiday };
 }
 
 function siteOf(address) {
@@ -212,9 +213,10 @@ class Library {
     const used = new Map();
     for (const site of Object.values(this.shelf.sites)) used.set(site.style, (used.get(site.style) ?? 0) + 1);
     const times = (style) => used.get(style) ?? 0;
-    const fewest = Math.min(...this.papers.everyday.map(times));
+    const choices = this.papers.holiday.length && new Date().getMonth() === 11 && crypto.randomInt(5) === 0 ? this.papers.holiday : this.papers.everyday;
+    const fewest = Math.min(...choices.map(times));
     const rank = (style) => crypto.createHash("sha1").update(`${this.seed} ${name} ${style}`).digest("hex");
-    return this.papers.everyday.filter((style) => times(style) === fewest).map((style) => [rank(style), style]).sort()[0]?.[1] ?? "fold";
+    return choices.filter((style) => times(style) === fewest).map((style) => [rank(style), style]).sort()[0]?.[1] ?? "fold";
   }
 
   styleFor(url) {

@@ -181,6 +181,7 @@ struct Refused: Error {
 struct Papers {
     let order: [String]
     let everyday: [String]
+    let holiday: [String]
 
     init(file: URL) throws {
         let text = try String(contentsOf: file, encoding: .utf8)
@@ -195,6 +196,7 @@ struct Papers {
         }
         order = mixed(families)
         everyday = mixed(families.filter { $0.first as? String != "Holiday" })
+        holiday = mixed(families.filter { $0.first as? String == "Holiday" })
         if everyday.isEmpty { throw Refused(500, "The note designs could not be read.") }
     }
 }
@@ -307,8 +309,9 @@ final class Library {
 
     private func pick(for name: String, avoiding sites: [String: Site]) -> String {
         let used = Dictionary(sites.values.map { ($0.style, 1) }, uniquingKeysWith: +)
-        let fewest = papers.everyday.map { used[$0, default: 0] }.min()
-        let free = papers.everyday.filter { used[$0, default: 0] == fewest }
+        let choices = !papers.holiday.isEmpty && Calendar(identifier: .gregorian).component(.month, from: Date()) == 12 && Int.random(in: 0..<5) == 0 ? papers.holiday : papers.everyday
+        let fewest = choices.map { used[$0, default: 0] }.min()
+        let free = choices.filter { used[$0, default: 0] == fewest }
         return free.min { "\(name) \($0)".hashValue < "\(name) \($1)".hashValue } ?? "fold"
     }
 

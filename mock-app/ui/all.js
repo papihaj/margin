@@ -54,7 +54,6 @@ function newNote() {
   if (open) return open.words.focus();
   site = null;
   find.value = "";
-  localStorage.removeItem(draftKey("new"));
   const row = Object.assign(makeRow({ id: "new", text: "", url: "", style: "", look: null }), { fresh: true, url: "", site: "Notes" });
   row.sheet.querySelector(".link").target = native ? "_self" : "_blank";
   row.words.dataset.hint = "Write a note";
@@ -65,6 +64,7 @@ function newNote() {
   list.prepend(row.sheet);
   filter();
   row.words.focus();
+  save(row);
 }
 
 document.getElementById("new").addEventListener("click", newNote);
@@ -255,12 +255,13 @@ function open(name) {
 for (const button of document.querySelectorAll("nav button")) button.addEventListener("click", () => open(button.dataset.tab));
 
 const send = (message) => native?.postMessage(message);
-const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false, toss: false, fading: true, notice: false };
+const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false, dark: false, toss: false, fading: true, notice: false };
 window.setState = (next) => {
   Object.assign(state, next);
-  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact], ["toss", state.toss], ["fading", state.fading]]) {
+  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact], ["dark", state.dark], ["toss", state.toss], ["fading", state.fading]]) {
     document.getElementById(id).setAttribute("aria-checked", String(on));
   }
+  document.body.classList.toggle("dark", state.dark);
   for (const button of document.querySelectorAll("#size button")) button.setAttribute("aria-pressed", String(button.dataset.size === state.size));
   document.getElementById("connected").textContent = state.connected ? "Connected" : "Not connected yet";
   document.getElementById("connected-help").textContent = state.connected ? "Your browser is saving to Margin."
@@ -298,4 +299,5 @@ async function poll() {
   await load();
   setTimeout(poll, 1500);
 }
+if (localStorage.getItem(draftKey("new")) !== null) newNote();
 poll();

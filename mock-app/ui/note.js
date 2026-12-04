@@ -9,7 +9,8 @@ window.reshape = (wide, tall) => {
   stage.classList.toggle("stretched", wide !== 1 || tall !== 1);
 };
 
-window.show = (notes, compact, tossing) => {
+window.show = (notes, compact, tossing, dark) => {
+  document.body.classList.toggle("dark", Boolean(dark));
   document.body.classList.toggle("compact", Boolean(compact));
   window.tossing = tossing;
   const top = [...notes].sort((a, b) => b.z - a.z || b.createdAt - a.createdAt)[0];

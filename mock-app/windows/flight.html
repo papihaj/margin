@@ -23,14 +23,33 @@ const facets = [
   [[r(10), r(11), f(4)], .94], [[r(11), r(12), f(4)], .78], [[r(12), r(13), f(4)], .91], [[r(13), r(14), r(15), f(0)], 1], [[r(13), f(0), f(4)], .86],
   [[r(15), r(0), f(0)], .82], [[f(0), f(1), f(5)], .98], [[f(1), f(2), f(5)], .9], [[f(2), f(3), f(5)], .96], [[f(3), f(4), f(5)], .88], [[f(4), f(0), f(5)], .93],
 ];
+const kind = asked.get("kind");
 const ball = document.getElementById("ball");
 ball.setAttribute("width", diameter);
 ball.setAttribute("height", diameter);
-for (const [points, shade] of facets) {
-  const shape = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-  shape.setAttribute("points", points.map(([x, y]) => `${x},${100 - y}`).join(" "));
-  shape.setAttribute("fill", `rgb(${shade * 255},${shade * 255},${shade * 250})`);
+const add = (tag, attributes) => {
+  const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
   ball.append(shape);
+  return shape;
+};
+const polygon = (points, fill) => add("polygon", { points: points.map(([x, y]) => `${x},${100 - y}`).join(" "), fill });
+if (kind === "plane") {
+  polygon([[0, 85], [100, 50], [22, 50]], "#fbfbf8");
+  polygon([[22, 50], [100, 50], [0, 15]], "#d6d6d0");
+  polygon([[22, 50], [100, 50], [14, 34]], "#bdbdb6");
+} else if (kind === "snowball") {
+  add("circle", { cx: 50, cy: 50, r: 46, fill: "#c4d8ea" });
+  add("circle", { cx: 46, cy: 45, r: 39, fill: "#eef5fb" });
+  add("circle", { cx: 38, cy: 36, r: 20, fill: "#ffffff" });
+} else {
+  for (const [points, shade] of facets) polygon(points, `rgb(${shade * 255},${shade * 255},${shade * 250})`);
+}
+function splat(now, from, x, y) {
+  const t = Math.min((now - from) / 250, 1);
+  ball.style.transform = `translate(${x - diameter / 2}px, ${y - diameter / 2}px) scale(${.35 + t * .65})`;
+  ball.style.opacity = 1 - t;
+  if (t < 1) requestAnimationFrame((next) => splat(next, from, x, y));
 }
 const lift = Math.min(Math.max(Math.hypot(toX - fromX, toY - fromY) * .22, 90), 260);
 const topX = (fromX + toX) / 2;
@@ -42,10 +61,21 @@ function step(now) {
   const u = t ** 1.2;
   const x = (1 - u) ** 2 * fromX + 2 * (1 - u) * u * topX + u * u * toX;
   const y = (1 - u) ** 2 * fromY + 2 * (1 - u) * u * topY + u * u * toY;
-  const size = 1 - (1 - Math.min(18 / diameter, 1)) * u;
-  ball.style.transform = `translate(${x - diameter / 2}px, ${y - diameter / 2}px) rotate(${u * 648}deg) scale(${size})`;
-  ball.style.opacity = t > .92 ? (1 - t) / .08 : 1;
-  if (t < 1) requestAnimationFrame(step);
+  const end = kind === "ball" || !kind ? 18 : 30;
+  const size = 1 - (1 - Math.min(end / diameter, 1)) * u;
+  const heading = Math.atan2((1 - u) * (topY - fromY) + u * (toY - topY), (1 - u) * (topX - fromX) + u * (toX - topX)) * 180 / Math.PI;
+  const turn = kind === "plane" ? heading + Math.sin(u * 4 * Math.PI) * 7 : u * (kind === "snowball" ? 360 : 648);
+  ball.style.transform = `translate(${x - diameter / 2}px, ${y - diameter / 2}px) rotate(${turn}deg) scale(${size})`;
+  ball.style.opacity = kind !== "snowball" && t > .92 ? (1 - t) / .08 : 1;
+  if (t < 1) return requestAnimationFrame(step);
+  if (kind !== "snowball") return;
+  ball.replaceChildren();
+  for (let flake = 0; flake < 9; flake++) {
+    const angle = flake / 9 * 2 * Math.PI;
+    const reach = flake % 2 ? 40 : 24;
+    add("circle", { cx: 50 + reach * Math.cos(angle), cy: 50 + reach * Math.sin(angle), r: flake % 3 ? 6 : 9, fill: "#ffffff" });
+  }
+  requestAnimationFrame((next) => splat(next, next, x, y));
 }
 requestAnimationFrame(step);
 </script>

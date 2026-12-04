@@ -40,13 +40,18 @@ function warn(row, problem) {
 
 async function save(row, options) {
   clearTimeout(row.timer);
+  if (row.adding) {
+    await row.adding.catch(() => {});
+    return save(row, options);
+  }
   const text = typed(row);
   if (!row.dirty || !text) return;
   const most = Math.max(LIMIT, row.saved.length);
   if (text.length > most) return warn(row, `Too long by ${text.length - most}, not saved`);
   try {
     if (row.fresh) {
-      const { note } = await api("/api/notes/add", { url: "", title: "", text }, options);
+      row.adding = api("/api/notes/add", { url: "", title: "", text }, options);
+      const { note } = await row.adding.finally(() => { row.adding = null; });
       localStorage.removeItem(draftKey(row.id));
       rows.delete(row.id);
       row.id = note.id;

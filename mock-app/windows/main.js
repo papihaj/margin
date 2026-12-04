@@ -34,6 +34,7 @@ function keep(name, value) {
 const hidden = () => setting("hidden", false) === true;
 const onTop = () => setting("onTop", true) === true;
 const compact = () => setting("compact", false) === true;
+const dark = () => setting("dark", false) === true;
 const tossing = () => setting("toss", !systemPreferences.getAnimationSettings().prefersReducedMotion) === true;
 const noteSize = () => (Object.hasOwn(Placement.SIZES, settings.size) ? settings.size : "medium");
 
@@ -55,7 +56,7 @@ let restarts = [];
 let quitting = false;
 let flushing = false;
 const typing = new Map();
-const crumpled = new Set();
+const crumpled = new Map();
 
 const areaAt = (point) => screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).workArea;
 const middle = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
@@ -68,7 +69,7 @@ function openOutside(link) {
 
 class NoteWindow {
   constructor(key, frame, shape) {
-    Object.assign(this, { key, frame, shape, notes: [], win: null, ready: false, visible: false, closed: false, sent: "", solid: true, compact: compact(), tossing: tossing() });
+    Object.assign(this, { key, frame, shape, notes: [], win: null, ready: false, visible: false, closed: false, sent: "", solid: true, compact: compact(), tossing: tossing(), dark: dark() });
   }
 
   get ids() {
@@ -134,7 +135,7 @@ class NoteWindow {
 
   push() {
     if (!this.ready) return;
-    const call = `void window.show(${JSON.stringify(this.notes)}, ${this.compact}, ${this.tossing})`;
+    const call = `void window.show(${JSON.stringify(this.notes)}, ${this.compact}, ${this.tossing}, ${this.dark})`;
     if (call === this.sent) return;
     this.sent = call;
     this.run(call);
@@ -426,7 +427,7 @@ function inUse() {
   return new Set(id ? [id] : []);
 }
 
-function fly(from, diameter) {
+function fly(from, diameter, kind) {
   const bin = screen.getPrimaryDisplay().workArea;
   const to = { x: bin.x + 40, y: bin.y + 40 };
   const left = Math.round(Math.min(from.x, to.x) - 140);
@@ -449,19 +450,20 @@ function fly(from, diameter) {
     enableLargerThanScreen: true,
   });
   window.setIgnoreMouseEvents(true);
-  window.loadFile(path.join(resources, "flight.html"), { query: { fromX: String(from.x - left), fromY: String(from.y - top), toX: String(to.x - left), toY: String(to.y - top), diameter: String(diameter) } })
+  window.loadFile(path.join(resources, "flight.html"), { query: { fromX: String(from.x - left), fromY: String(from.y - top), toX: String(to.x - left), toY: String(to.y - top), diameter: String(diameter), kind } })
     .then(() => {
       window.showInactive();
-      setTimeout(() => window.destroy(), 900);
+      setTimeout(() => window.destroy(), 1150);
     })
     .catch(() => window.destroy());
 }
 
 function toss(ids) {
   for (const id of ids) {
+    const kind = crumpled.get(id);
     if (!crumpled.delete(id)) continue;
     const window = windows.find((one) => one.visible && one.ids.includes(id));
-    if (window) fly(middle(window.frame), Math.round(62 * Placement.zoom(window.shape)));
+    if (window) fly(middle(window.frame), Math.round(62 * Placement.zoom(window.shape)), kind);
   }
 }
 
@@ -518,7 +520,7 @@ function folderReady() {
 
 function report() {
   if (!allNotes || allNotes.isDestroyed()) return;
-  const state = { hidden: hidden(), onTop: onTop(), size: noteSize(), compact: compact(), toss: tossing(), fading: library.fading, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady() };
+  const state = { hidden: hidden(), onTop: onTop(), size: noteSize(), compact: compact(), dark: dark(), toss: tossing(), fading: library.fading, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady() };
   allNotes.webContents.executeJavaScript(`void (window.setState && window.setState(${JSON.stringify(state)}))`).catch(() => {});
 }
 
@@ -530,11 +532,12 @@ function change(name, value) {
       keep("onTop", value !== false);
       redraw();
       break;
+    case "dark":
     case "compact":
     case "toss":
       keep(name, value === true);
       for (const window of windows) {
-        window[name === "toss" ? "tossing" : "compact"] = value === true;
+        window[name === "toss" ? "tossing" : name] = value === true;
         window.push();
       }
       break;
@@ -611,7 +614,7 @@ function receive(event, body) {
   if (body.cmd === "drag") return window && startDrag(window, String(body.id ?? ""), body.whole === true);
   if (body.cmd === "resize") return window && startResize(window, String(body.grip ?? "br"));
   if (body.cmd === "release") return window && release(window);
-  if (body.cmd === "crumpled") return window && crumpled.add(String(body.id ?? ""));
+  if (body.cmd === "crumpled") return window && crumpled.set(String(body.id ?? ""), String(body.kind ?? "ball"));
   if (!allNotes || event.sender !== allNotes.webContents) return;
   if (body.cmd === "state") report();
   if (body.cmd === "set") change(String(body.name ?? ""), body.value);
@@ -640,7 +643,7 @@ async function begin() {
   }
   library = routes.library;
   Placement.setSize(noteSize());
-  routes.noteLook = () => ({ size: Placement.SIZES[noteSize()], compact: compact() });
+  routes.noteLook = () => ({ size: Placement.SIZES[noteSize()], compact: compact(), dark: dark() });
   try {
     const server = await startServer(routes, wantedPort);
     address = `http://127.0.0.1:${server.address().port}`;
