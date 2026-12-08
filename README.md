@@ -80,10 +80,12 @@ Keep the **Margin Extension** folder where it is, because your browser uses it.
 | Undo a grouping | Press ⌘ Z right after you drop the note |
 | Hide or show your notes | Press ⌃ ⌥ L |
 | See all your notes | Press ⌃ ⌥ N |
+| Change a note's paper | In that window, point to a note and click the page button at its top right |
+| Select notes | In that window, point to a note and click the circle at its top left |
 
 Have an idea for Margin?
 [Tell me on the Issues page](https://github.com/papihaj/margin/issues).
 
 ---
 
-[Privacy policy](PRIVACY.md) · [Notes for developers](mock-app/README.md)
+[Privacy policy](PRIVACY.md) · [Notes for developers](app/README.md)

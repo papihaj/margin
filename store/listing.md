@@ -1,7 +1,7 @@
 # Chrome Web Store: what to paste into each field
 
 ## Package
-Upload `mock-app/build/margin-extension.zip` (make it with `sh store/package.sh`).
+Upload `app/build/margin-extension.zip` (make it with `sh store/package.sh`).
 
 ## Store listing
 
@@ -23,7 +23,7 @@ Your notes stay on your Mac. There is no account.
 
 **Category:** Workflow and planning (under Productivity)
 **Language:** English
-**Store icon:** `mock-app/extension/icons/128.png`
+**Store icon:** `app/extension/icons/128.png`
 **Screenshots:** `store/screenshot-1.jpg`, `screenshot-2.jpg`, `screenshot-3.jpg`
 **Small promo tile:** `store/promo-small.jpg`
 **Homepage and support:** https://github.com/papihaj/margin and https://github.com/papihaj/margin/issues
