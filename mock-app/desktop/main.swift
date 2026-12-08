@@ -51,7 +51,6 @@ func makeRoutes() throws -> Routes {
     let papers = try Papers(file: resources.appendingPathComponent("extension/types.js"))
     let bin = environment["MARGIN_TRASH"].map { URL(fileURLWithPath: $0) } ?? (environment["MARGIN_DATA"] != nil ? dataFolder.appendingPathComponent("Trash") : nil)
     let library = try Library(directory: dataFolder, papers: papers, bin: bin, lifetime: testWeek ?? Library.week, fading: isFadingOn())
-    try library.setPaper(settings.string(forKey: "paper") ?? "", restyle: false)
     return Routes(library: library, resources: resources, extensionFolder: extensionFolder)
 }
 
@@ -659,7 +658,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "dark": dark, "toss": tossing, "fading": library.fading, "paper": library.paper, "notice": tellsAboutFading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "dark": dark, "toss": tossing, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -684,14 +683,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             } catch {
                 NSSound.beep()
             }
-        case "paper":
-            do {
-                try library.setPaper(value as? String ?? "")
-                settings.set(library.paper, forKey: "paper")
-            } catch {
-                NSSound.beep()
-            }
-            report()
         case "size":
             guard let next = value as? String, AppDelegate.sizes[next] != nil else { return }
             size = next

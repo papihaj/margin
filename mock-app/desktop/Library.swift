@@ -93,6 +93,7 @@ struct Note: Codable, Equatable {
     var touched: Double?
     var spared: Bool?
     var faded: Double?
+    var paper: String?
 
     init(id: String, text: String, url: String, title: String, createdAt: Double, style: String) {
         self.id = id
@@ -124,6 +125,7 @@ struct Note: Codable, Equatable {
         deletedAt = try? values.decode(Double.self, forKey: .deletedAt)
         touched = try? values.decode(Double.self, forKey: .touched)
         spared = try? values.decode(Bool.self, forKey: .spared)
+        paper = try? values.decode(String.self, forKey: .paper)
     }
 }
 
@@ -240,7 +242,6 @@ final class Library {
     let bin: URL?
     let lifetime: Double
     private(set) var fading: Bool
-    private(set) var paper = ""
     var held: () -> Set<String> = { [] }
     var onChange: () -> Void = {}
     var onTrash: ([String]) -> Void = { _ in }
@@ -298,8 +299,8 @@ final class Library {
         }
         for (name, site) in shelf.sites { shelf.sites[name]?.style = current(site.style) }
         for name in shelf.sites.keys.sorted() where shelf.sites[name]!.style.isEmpty { shelf.sites[name]!.style = pick(for: name, avoiding: shelf.sites) }
-        for index in shelf.notes.indices { shelf.notes[index].style = style(for: shelf.notes[index].url) }
-        for index in shelf.deleted.indices { shelf.deleted[index].style = style(for: shelf.deleted[index].url) }
+        for index in shelf.notes.indices { shelf.notes[index] = styled(shelf.notes[index]) }
+        for index in shelf.deleted.indices { shelf.deleted[index] = styled(shelf.deleted[index]) }
         for index in shelf.notes.indices {
             guard var group = shelf.notes[index].group else { continue }
             if group.site.isEmpty { group.site = siteOf(shelf.notes.first { $0.group?.id == group.id }!.url) }
@@ -309,12 +310,19 @@ final class Library {
     }
 
     private func pick(for name: String, avoiding sites: [String: Site]) -> String {
-        if !paper.isEmpty { return paper }
         let used = Dictionary(sites.values.map { ($0.style, 1) }, uniquingKeysWith: +)
         let choices = !papers.holiday.isEmpty && Calendar(identifier: .gregorian).component(.month, from: Date()) == 12 && Int.random(in: 0..<5) == 0 ? papers.holiday : papers.everyday
         let fewest = choices.map { used[$0, default: 0] }.min()
         let free = choices.filter { used[$0, default: 0] == fewest }
         return free.min { "\(name) \($0)".hashValue < "\(name) \($1)".hashValue } ?? "fold"
+    }
+
+    private func styled(_ note: Note) -> Note {
+        var note = note
+        let own = current(note.paper ?? "")
+        note.paper = own.isEmpty ? nil : own
+        note.style = own.isEmpty ? style(for: note.url) : own
+        return note
     }
 
     private func style(for url: String) -> String {
@@ -467,26 +475,15 @@ final class Library {
         onChange()
     }
 
-    func setPaper(_ chosen: String, restyle: Bool = true) throws {
-        paper = papers.order.contains(chosen) ? chosen : ""
-        guard restyle else { return }
+    func choosePaper(id: Any?, style: Any?) throws {
+        guard let paper = style as? String, papers.order.contains(paper) else { throw Refused(400, "That paper does not exist.") }
+        let at = try index(id)
         try change {
-            let names = shelf.sites.keys.sorted()
-            for name in names { shelf.sites[name]?.style = "" }
-            for name in names {
-                let chosen = pick(for: name, avoiding: shelf.sites)
-                shelf.sites[name]?.style = chosen
+            if let group = shelf.notes[at].group?.id {
+                for one in shelf.notes.indices where shelf.notes[one].group?.id == group { shelf.notes[one].group?.style = paper }
             }
-            for at in shelf.notes.indices {
-                let chosen = style(for: shelf.notes[at].url)
-                shelf.notes[at].style = chosen
-                if let site = shelf.notes[at].group?.site { shelf.notes[at].group?.style = shelf.sites[site]?.style ?? chosen }
-            }
-            for at in shelf.deleted.indices {
-                let chosen = style(for: shelf.deleted[at].url)
-                shelf.deleted[at].style = chosen
-                if let site = shelf.deleted[at].group?.site { shelf.deleted[at].group?.style = shelf.sites[site]?.style ?? chosen }
-            }
+            shelf.notes[at].paper = paper
+            shelf.notes[at].style = paper
         }
     }
 
@@ -703,8 +700,14 @@ final class Library {
         try change {
             if let paper = style as? String {
                 shelf.sites[name]?.style = paper
-                for at in shelf.notes.indices where siteOf(shelf.notes[at].url) == name { shelf.notes[at].style = paper }
-                for at in shelf.deleted.indices where siteOf(shelf.deleted[at].url) == name { shelf.deleted[at].style = paper }
+                for at in shelf.notes.indices where siteOf(shelf.notes[at].url) == name {
+                    shelf.notes[at].style = paper
+                    shelf.notes[at].paper = nil
+                }
+                for at in shelf.deleted.indices where siteOf(shelf.deleted[at].url) == name {
+                    shelf.deleted[at].style = paper
+                    shelf.deleted[at].paper = nil
+                }
                 for at in shelf.notes.indices where shelf.notes[at].group?.site == name { shelf.notes[at].group?.style = paper }
                 for at in shelf.deleted.indices where shelf.deleted[at].group?.site == name { shelf.deleted[at].group?.style = paper }
             }

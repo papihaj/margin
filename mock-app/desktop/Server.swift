@@ -121,6 +121,8 @@ final class Routes {
             try library.place(ids: body["ids"], x: body["x"], y: body["y"], onto: body["onto"])
         case "POST /api/notes/flip":
             try library.flip(id: body["id"])
+        case "POST /api/notes/paper":
+            try library.choosePaper(id: body["id"], style: body["style"])
         case "POST /api/sites/customize":
             try library.customize(site: body["site"], style: body["style"], accent: body["accent"])
         case "GET /api/style":

@@ -520,7 +520,7 @@ function folderReady() {
 
 function report() {
   if (!allNotes || allNotes.isDestroyed()) return;
-  const state = { hidden: hidden(), onTop: onTop(), size: noteSize(), compact: compact(), dark: dark(), toss: tossing(), fading: library.fading, paper: library.paper, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady() };
+  const state = { hidden: hidden(), onTop: onTop(), size: noteSize(), compact: compact(), dark: dark(), toss: tossing(), fading: library.fading, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady() };
   allNotes.webContents.executeJavaScript(`void (window.setState && window.setState(${JSON.stringify(state)}))`).catch(() => {});
 }
 
@@ -548,15 +548,6 @@ function change(name, value) {
       } catch {
         shell.beep();
       }
-      break;
-    case "paper":
-      try {
-        library.setPaper(typeof value === "string" ? value : "");
-        keep("paper", library.paper);
-      } catch {
-        shell.beep();
-      }
-      report();
       break;
     case "size":
       if (!Object.hasOwn(Placement.SIZES, value)) return;
@@ -651,7 +642,6 @@ async function begin() {
     return fail("Margin can't open your notes.", error.message);
   }
   library = routes.library;
-  library.setPaper(setting("paper", ""), false);
   Placement.setSize(noteSize());
   routes.noteLook = () => ({ size: Placement.SIZES[noteSize()], compact: compact(), dark: dark() });
   try {

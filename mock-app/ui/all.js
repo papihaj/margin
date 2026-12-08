@@ -16,8 +16,12 @@ const bar = document.getElementById("bar");
 const picked = new Set();
 
 function paint() {
-  for (const [id, row] of rows) row.sheet.classList.toggle("selected", picked.has(id));
+  for (const [id, row] of rows) {
+    row.sheet.classList.toggle("selected", picked.has(id));
+    row.pick?.setAttribute("aria-pressed", String(picked.has(id)));
+  }
   const choosing = picked.size > 0;
+  document.body.classList.toggle("choosing", choosing);
   bar.hidden = !choosing;
   bar.querySelector("span").textContent = `${picked.size} note${picked.size === 1 ? "" : "s"} selected`;
 }
@@ -148,6 +152,77 @@ function showSites(notes) {
     : []));
 }
 
+const ICONS = {
+  paper: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.5h5l2 2v7h-7z M7.5 1.5v2h2"/></svg>',
+  close: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>',
+  check: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5"/></svg>',
+};
+const chooser = document.getElementById("chooser");
+let choosing = null;
+
+function pickButton(id) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "pick control", innerHTML: ICONS.check, title: "Select" });
+  button.setAttribute("aria-label", "Select note");
+  button.setAttribute("aria-pressed", String(picked.has(id)));
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (!picked.delete(id)) picked.add(id);
+    paint();
+  });
+  return button;
+}
+
+function paperButton(note) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "restyle control", innerHTML: ICONS.paper, title: "Change paper" });
+  button.setAttribute("aria-label", "Change paper");
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (choosing === note.id && !chooser.hidden) return closeChooser();
+    openChooser(note, button);
+  });
+  return button;
+}
+
+function openChooser(note, button) {
+  choosing = note.id;
+  const [current, look] = lookOf(note);
+  chooser.replaceChildren(...learnTypes.families.flatMap(([, list]) => list).map(([slug, name]) => {
+    const tile = Object.assign(document.createElement("button"), { type: "button", title: name, onclick: () => choosePaper(note.id, slug) });
+    tile.setAttribute("aria-label", name);
+    tile.setAttribute("aria-pressed", String(current === slug));
+    tile.append(learnPaper.blank(slug, look ?? null));
+    return tile;
+  }));
+  chooser.hidden = false;
+  const spot = button.getBoundingClientRect();
+  const width = chooser.offsetWidth;
+  const height = chooser.offsetHeight;
+  chooser.style.left = `${Math.max(12, Math.min(spot.right - width, innerWidth - width - 12))}px`;
+  chooser.style.top = `${spot.bottom + 6 + height > innerHeight - 12 ? Math.max(12, spot.top - 6 - height) : spot.bottom + 6}px`;
+  chooser.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+function closeChooser() {
+  chooser.hidden = true;
+  choosing = null;
+}
+
+async function choosePaper(id, style) {
+  closeChooser();
+  try {
+    await api("/api/notes/paper", { id, style });
+  } catch {
+    return;
+  }
+  changed();
+  await load();
+}
+
+addEventListener("click", (event) => { if (!chooser.hidden && !chooser.contains(event.target)) closeChooser(); });
+addEventListener("keydown", (event) => { if (event.key === "Escape" && !chooser.hidden) closeChooser(); });
+addEventListener("scroll", () => { if (!chooser.hidden) closeChooser(); }, { passive: true });
+
 function show(notes) {
   const ids = new Set(notes.map((note) => note.id));
   for (const [id, row] of rows) {
@@ -160,6 +235,12 @@ function show(notes) {
     if (!row || (row.looks !== JSON.stringify(lookOf(note)) && !editing(row))) {
       const next = Object.assign(makeRow(note), { url: note.url, site: note.site });
       next.sheet.querySelector(".link").target = native ? "_self" : "_blank";
+      next.pick = pickButton(note.id);
+      const remove = next.sheet.querySelector(".delete");
+      remove.classList.add("control");
+      remove.innerHTML = ICONS.close;
+      remove.setAttribute("aria-label", remove.title);
+      next.sheet.append(next.pick, paperButton(note));
       row?.sheet.replaceWith(next.sheet);
       rows.set(note.id, (row = next));
     }
@@ -269,31 +350,7 @@ window.setState = (next) => {
   document.getElementById("dot").classList.toggle("on", Boolean(state.connected));
   document.getElementById("folder-problem").hidden = state.folderReady !== false;
   document.getElementById("notice").hidden = !state.notice;
-  showPaper();
 };
-const paperGrid = document.getElementById("paper");
-let paperShown = null;
-function showPaper() {
-  const chosen = state.paper ?? "";
-  if (paperShown === chosen) return;
-  paperShown = chosen;
-  const choose = (slug, name) => {
-    const button = Object.assign(document.createElement("button"), { type: "button", title: name, onclick: () => send({ cmd: "set", name: "paper", value: slug }) });
-    button.setAttribute("aria-label", name);
-    button.setAttribute("aria-pressed", String(chosen === slug));
-    return button;
-  };
-  const mixed = choose("", "Mixed");
-  mixed.className = "mixed";
-  mixed.textContent = "Mixed";
-  const top = paperGrid.scrollTop;
-  paperGrid.replaceChildren(mixed, ...learnTypes.families.flatMap(([, list]) => list).map(([slug, name]) => {
-    const button = choose(slug, name);
-    button.append(learnPaper.blank(slug, null));
-    return button;
-  }));
-  paperGrid.scrollTop = top;
-}
 for (const button of document.querySelectorAll("[data-set]")) {
   button.addEventListener("click", () => send({ cmd: "set", name: button.dataset.set, value: button.getAttribute("aria-checked") !== "true" }));
 }

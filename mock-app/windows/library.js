@@ -56,6 +56,7 @@ function readNote(value) {
     deletedAt: number("deletedAt"),
     touched: number("touched"),
     spared: typeof value.spared === "boolean" ? value.spared : undefined,
+    paper: isText(value.paper) ? value.paper : undefined,
   });
 }
 
@@ -144,7 +145,6 @@ class Library {
     this.trashItem = trash;
     this.lifetime = lifetime;
     this.fading = fading;
-    this.paper = "";
     this.held = () => new Set();
     this.onChange = () => {};
     this.onTrash = () => {};
@@ -199,7 +199,12 @@ class Library {
     for (const note of shelf.notes) if (!(note.touched > 0 && note.touched >= note.createdAt)) note.touched = now;
     for (const site of Object.values(shelf.sites)) site.style = this.current(site.style);
     for (const name of Object.keys(shelf.sites).sort()) if (!shelf.sites[name].style) shelf.sites[name].style = this.pick(name);
-    for (const note of [...shelf.notes, ...shelf.deleted]) note.style = this.styleFor(note.url);
+    for (const note of [...shelf.notes, ...shelf.deleted]) {
+      const own = this.current(note.paper ?? "");
+      if (own) note.paper = own;
+      else delete note.paper;
+      note.style = own || this.styleFor(note.url);
+    }
     for (const note of shelf.notes) {
       if (!note.group) continue;
       const first = shelf.notes.find((one) => one.group?.id === note.group.id);
@@ -211,7 +216,6 @@ class Library {
   }
 
   pick(name) {
-    if (this.paper) return this.paper;
     const used = new Map();
     for (const site of Object.values(this.shelf.sites)) used.set(site.style, (used.get(site.style) ?? 0) + 1);
     const times = (style) => used.get(style) ?? 0;
@@ -386,17 +390,13 @@ class Library {
     this.onChange();
   }
 
-  setPaper(chosen, restyle = true) {
-    this.paper = this.papers.order.includes(chosen) ? chosen : "";
-    if (!restyle) return;
+  choosePaper({ id, style }) {
+    if (!this.papers.order.includes(style)) throw new Refused(400, "That paper does not exist.");
+    const note = this.find(id);
     this.change(() => {
-      const names = Object.keys(this.shelf.sites).sort();
-      for (const name of names) this.shelf.sites[name].style = "";
-      for (const name of names) this.shelf.sites[name].style = this.pick(name);
-      for (const note of [...this.shelf.notes, ...this.shelf.deleted]) {
-        note.style = this.styleFor(note.url);
-        if (note.group) note.group.style = this.shelf.sites[note.group.site]?.style ?? note.style;
-      }
+      if (note.group) for (const one of this.members(note)) one.group.style = style;
+      note.paper = style;
+      note.style = style;
     });
   }
 
@@ -603,7 +603,10 @@ class Library {
       if (isText(style)) {
         site.style = style;
         for (const note of [...this.shelf.notes, ...this.shelf.deleted]) {
-          if (siteOf(note.url) === name) note.style = style;
+          if (siteOf(note.url) === name) {
+            note.style = style;
+            delete note.paper;
+          }
           if (note.group?.site === name) note.group.style = style;
         }
       }

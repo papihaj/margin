@@ -5,5 +5,10 @@
 .paper .words::selection { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
 .paper.style-luggage .delete { top: 20px; right: 26px; }
 .paper.style-paperclip .delete { top: 6px; right: 28px; }
+.restyle { position: absolute; z-index: 1; top: 3px; right: 26px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; font: 13px/20px "Avenir Next", sans-serif; opacity: 0; cursor: pointer; }
+.paper:hover .restyle, .restyle:focus-visible { opacity: .7; }
+.restyle:hover { background: color-mix(in srgb, currentColor 14%, transparent); opacity: 1; }
+.paper.style-luggage .restyle { top: 20px; right: 49px; }
+.paper.style-paperclip .restyle { top: 6px; right: 51px; }
 #notes .paper, #stage { opacity: calc(1 - .5 * var(--faded, 0)); transition: opacity .2s; }
 #notes .paper:hover, #notes .paper:focus-within, #notes .paper.selected, #stage:hover, #stage:focus-within, #stage.hovered { opacity: 1; }

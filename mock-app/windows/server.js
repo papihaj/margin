@@ -134,6 +134,9 @@ class Routes {
       case "POST /api/notes/flip":
         library.flip(body.id);
         break;
+      case "POST /api/notes/paper":
+        library.choosePaper(body);
+        break;
       case "POST /api/sites/customize":
         library.customize(body);
         break;
