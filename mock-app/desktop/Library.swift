@@ -473,14 +473,19 @@ final class Library {
         try change {
             let names = shelf.sites.keys.sorted()
             for name in names { shelf.sites[name]?.style = "" }
-            for name in names { shelf.sites[name]?.style = pick(for: name, avoiding: shelf.sites) }
+            for name in names {
+                let chosen = pick(for: name, avoiding: shelf.sites)
+                shelf.sites[name]?.style = chosen
+            }
             for at in shelf.notes.indices {
-                shelf.notes[at].style = style(for: shelf.notes[at].url)
-                if let site = shelf.notes[at].group?.site { shelf.notes[at].group?.style = shelf.sites[site]?.style ?? shelf.notes[at].style }
+                let chosen = style(for: shelf.notes[at].url)
+                shelf.notes[at].style = chosen
+                if let site = shelf.notes[at].group?.site { shelf.notes[at].group?.style = shelf.sites[site]?.style ?? chosen }
             }
             for at in shelf.deleted.indices {
-                shelf.deleted[at].style = style(for: shelf.deleted[at].url)
-                if let site = shelf.deleted[at].group?.site { shelf.deleted[at].group?.style = shelf.sites[site]?.style ?? shelf.deleted[at].style }
+                let chosen = style(for: shelf.deleted[at].url)
+                shelf.deleted[at].style = chosen
+                if let site = shelf.deleted[at].group?.site { shelf.deleted[at].group?.style = shelf.sites[site]?.style ?? chosen }
             }
         }
     }
