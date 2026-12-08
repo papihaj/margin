@@ -144,6 +144,7 @@ class Library {
     this.trashItem = trash;
     this.lifetime = lifetime;
     this.fading = fading;
+    this.paper = "";
     this.held = () => new Set();
     this.onChange = () => {};
     this.onTrash = () => {};
@@ -210,6 +211,7 @@ class Library {
   }
 
   pick(name) {
+    if (this.paper) return this.paper;
     const used = new Map();
     for (const site of Object.values(this.shelf.sites)) used.set(site.style, (used.get(site.style) ?? 0) + 1);
     const times = (style) => used.get(style) ?? 0;
@@ -382,6 +384,20 @@ class Library {
     }
     this.fading = on;
     this.onChange();
+  }
+
+  setPaper(chosen, restyle = true) {
+    this.paper = this.papers.order.includes(chosen) ? chosen : "";
+    if (!restyle) return;
+    this.change(() => {
+      const names = Object.keys(this.shelf.sites).sort();
+      for (const name of names) this.shelf.sites[name].style = "";
+      for (const name of names) this.shelf.sites[name].style = this.pick(name);
+      for (const note of [...this.shelf.notes, ...this.shelf.deleted]) {
+        note.style = this.styleFor(note.url);
+        if (note.group) note.group.style = this.shelf.sites[note.group.site]?.style ?? note.style;
+      }
+    });
   }
 
   free(name, folder) {

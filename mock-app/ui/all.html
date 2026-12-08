@@ -35,7 +35,7 @@
       <div id="colours"></div>
       <button id="papers-toggle" type="button" class="pill" aria-expanded="false">Change paper</button>
     </div>
-    <div id="papers" hidden></div>
+    <div id="papers" class="papers" hidden></div>
   </div>
   <div id="none" class="empty" hidden><strong></strong><p></p></div>
   <main id="notes"></main>
@@ -71,6 +71,10 @@
         <button type="button" data-size="large">Large</button>
       </div>
     </div>
+    <div class="row native">
+      <div><h3>Paper</h3><p>Mixed gives each website its own paper. Pick one to use it for every note.</p></div>
+    </div>
+    <div id="paper" class="papers native" role="group" aria-label="Paper"></div>
     <div class="row native">
       <div><h3>Dark notes</h3><p>Every note is dark. Turn off to keep every note light.</p></div>
       <button id="dark" type="button" class="switch" data-set="dark" role="switch" aria-checked="false" aria-label="Dark notes"></button>

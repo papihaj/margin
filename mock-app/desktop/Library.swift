@@ -240,6 +240,7 @@ final class Library {
     let bin: URL?
     let lifetime: Double
     private(set) var fading: Bool
+    private(set) var paper = ""
     var held: () -> Set<String> = { [] }
     var onChange: () -> Void = {}
     var onTrash: ([String]) -> Void = { _ in }
@@ -308,6 +309,7 @@ final class Library {
     }
 
     private func pick(for name: String, avoiding sites: [String: Site]) -> String {
+        if !paper.isEmpty { return paper }
         let used = Dictionary(sites.values.map { ($0.style, 1) }, uniquingKeysWith: +)
         let choices = !papers.holiday.isEmpty && Calendar(identifier: .gregorian).component(.month, from: Date()) == 12 && Int.random(in: 0..<5) == 0 ? papers.holiday : papers.everyday
         let fewest = choices.map { used[$0, default: 0] }.min()
@@ -463,6 +465,24 @@ final class Library {
         }
         fading = on
         onChange()
+    }
+
+    func setPaper(_ chosen: String, restyle: Bool = true) throws {
+        paper = papers.order.contains(chosen) ? chosen : ""
+        guard restyle else { return }
+        try change {
+            let names = shelf.sites.keys.sorted()
+            for name in names { shelf.sites[name]?.style = "" }
+            for name in names { shelf.sites[name]?.style = pick(for: name, avoiding: shelf.sites) }
+            for at in shelf.notes.indices {
+                shelf.notes[at].style = style(for: shelf.notes[at].url)
+                if let site = shelf.notes[at].group?.site { shelf.notes[at].group?.style = shelf.sites[site]?.style ?? shelf.notes[at].style }
+            }
+            for at in shelf.deleted.indices {
+                shelf.deleted[at].style = style(for: shelf.deleted[at].url)
+                if let site = shelf.deleted[at].group?.site { shelf.deleted[at].group?.style = shelf.sites[site]?.style ?? shelf.deleted[at].style }
+            }
+        }
     }
 
     private func free(_ name: String, in folder: URL) -> URL {

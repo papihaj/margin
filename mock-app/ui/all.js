@@ -269,7 +269,31 @@ window.setState = (next) => {
   document.getElementById("dot").classList.toggle("on", Boolean(state.connected));
   document.getElementById("folder-problem").hidden = state.folderReady !== false;
   document.getElementById("notice").hidden = !state.notice;
+  showPaper();
 };
+const paperGrid = document.getElementById("paper");
+let paperShown = null;
+function showPaper() {
+  const chosen = state.paper ?? "";
+  if (paperShown === chosen) return;
+  paperShown = chosen;
+  const choose = (slug, name) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", title: name, onclick: () => send({ cmd: "set", name: "paper", value: slug }) });
+    button.setAttribute("aria-label", name);
+    button.setAttribute("aria-pressed", String(chosen === slug));
+    return button;
+  };
+  const mixed = choose("", "Mixed");
+  mixed.className = "mixed";
+  mixed.textContent = "Mixed";
+  const top = paperGrid.scrollTop;
+  paperGrid.replaceChildren(mixed, ...learnTypes.families.flatMap(([, list]) => list).map(([slug, name]) => {
+    const button = choose(slug, name);
+    button.append(learnPaper.blank(slug, null));
+    return button;
+  }));
+  paperGrid.scrollTop = top;
+}
 for (const button of document.querySelectorAll("[data-set]")) {
   button.addEventListener("click", () => send({ cmd: "set", name: button.dataset.set, value: button.getAttribute("aria-checked") !== "true" }));
 }
