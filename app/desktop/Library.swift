@@ -203,6 +203,20 @@ struct Papers {
     }
 }
 
+// Out of 5 new websites, how many get a holiday design: most of them over Christmas, a few earlier in December.
+func holidayShare(on day: Date) -> Int {
+    let parts = Calendar(identifier: .gregorian).dateComponents([.month, .day], from: day)
+    if (parts.month == 12 && parts.day! >= 15) || (parts.month == 1 && parts.day! <= 2) { return 3 }
+    return parts.month == 12 ? 1 : 0
+}
+
+func today() -> Date {
+    guard let text = ProcessInfo.processInfo.environment["MARGIN_TODAY"] else { return Date() }
+    let format = DateFormatter()
+    format.dateFormat = "yyyy-MM-dd"
+    return format.date(from: text) ?? Date()
+}
+
 func siteOf(_ address: String) -> String {
     if address.isEmpty { return "Notes" }
     guard let host = URLComponents(string: address)?.host?.lowercased(), !host.isEmpty else { return address }
@@ -311,7 +325,7 @@ final class Library {
 
     private func pick(for name: String, avoiding sites: [String: Site]) -> String {
         let used = Dictionary(sites.values.map { ($0.style, 1) }, uniquingKeysWith: +)
-        let choices = !papers.holiday.isEmpty && Calendar(identifier: .gregorian).component(.month, from: Date()) == 12 && Int.random(in: 0..<5) == 0 ? papers.holiday : papers.everyday
+        let choices = !papers.holiday.isEmpty && Int.random(in: 0..<5) < holidayShare(on: today()) ? papers.holiday : papers.everyday
         let fewest = choices.map { used[$0, default: 0] }.min()
         let free = choices.filter { used[$0, default: 0] == fewest }
         return free.min { "\(name) \($0)".hashValue < "\(name) \($1)".hashValue } ?? "fold"

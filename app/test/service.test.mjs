@@ -13,7 +13,9 @@ const open = async () => { app = await start({ data }); api = client(app.address
 const file = () => join(data, "notes.json");
 const stored = () => JSON.parse(readFileSync(file(), "utf8"));
 const bin = () => join(data, "Trash");
-const papers = JSON.parse(/ {2}families: (.*),\n/.exec(types())[1]).flatMap(([, list]) => list.map(([slug]) => slug));
+const families = JSON.parse(/ {2}families: (.*),\n/.exec(types())[1]);
+const papers = families.flatMap(([, list]) => list.map(([slug]) => slug));
+const holiday = families.find(([name]) => name === "Holiday")[1].map(([slug]) => slug);
 
 beforeEach(async () => {
   data = folder();
@@ -157,7 +159,7 @@ test("notes from one site share a paper and colour, and another site gets anothe
 });
 
 test("uses every paper before repeating one", async () => {
-  const everyday = papers.filter((paper) => !["reindeer", "ribbon", "holly"].includes(paper));
+  const everyday = papers.filter((paper) => !holiday.includes(paper));
   for (let i = 0; i < everyday.length; i++) await api.add("x", `https://site${i}.com`);
   const { notes } = await api.all();
   assert.equal(new Set(notes.map((n) => n.style)).size, everyday.length);
@@ -491,7 +493,7 @@ test("a note whose design was retired gets a current one", async () => {
   await open();
   const [note] = (await api.all()).notes;
   assert.ok(papers.includes(note.style), note.style);
-  assert.ok(!["reindeer", "ribbon", "holly"].includes(note.style));
+  assert.ok(!holiday.includes(note.style));
 });
 
 test("a pile whose design was retired keeps one design for all its notes", async () => {
@@ -508,10 +510,23 @@ test("a pile whose design was retired keeps one design for all its notes", async
 test("holiday designs are only used when chosen", async () => {
   for (let i = 0; i < 80; i++) await api.add(`site ${i}`, `https://site${i}.example`);
   const used = new Set((await api.all()).notes.map((n) => n.style));
-  assert.ok(!["reindeer", "ribbon", "holly"].some((style) => used.has(style)));
+  assert.ok(!holiday.some((style) => used.has(style)));
   const [first] = (await api.all()).notes;
   assert.equal((await api.request("/api/sites/customize", { site: first.site, style: "reindeer" })).status, 200);
   assert.equal((await api.all()).notes.find((n) => n.id === first.id).style, "reindeer");
+});
+
+test("over Christmas most new websites get a holiday design, and none once the holidays are over", async () => {
+  const holidays = async (day, from) => {
+    await app.stop();
+    app = await start({ data, env: { MARGIN_TODAY: day } });
+    api = client(app.address);
+    for (let i = from; i < from + 40; i++) await api.add(`site ${i}`, `https://site${i}.example`);
+    return (await api.all()).notes.filter((n) => Number(/site(\d+)/.exec(n.url)[1]) >= from && holiday.includes(n.style)).length;
+  };
+  const christmas = await holidays("2026-12-24", 0);
+  assert.ok(christmas >= 12 && christmas <= 36, `${christmas} of 40`);
+  assert.equal(await holidays("2027-01-10", 100), 0);
 });
 
 test("a long note saved by the earlier version can still be shortened", async () => {

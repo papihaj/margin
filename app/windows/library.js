@@ -87,6 +87,15 @@ const sorted = (value) => {
 const written = (shelf) => JSON.stringify(sorted(shelf), null, 2);
 const copy = (shelf) => structuredClone({ ...shelf, sites: { ...shelf.sites } });
 
+// Out of 5 new websites, how many get a holiday design: most of them over Christmas, a few earlier in December.
+function holidayShare(day) {
+  const [month, date] = [day.getMonth() + 1, day.getDate()];
+  if ((month === 12 && date >= 15) || (month === 1 && date <= 2)) return 3;
+  return month === 12 ? 1 : 0;
+}
+
+const today = () => (process.env.MARGIN_TODAY ? new Date(`${process.env.MARGIN_TODAY}T12:00:00`) : new Date());
+
 function readPapers(file) {
   const line = fs.readFileSync(file, "utf8").split(/\r?\n/).find((one) => one.startsWith("  families: "));
   if (!line) throw new Refused(500, "The note designs could not be read.");
@@ -219,7 +228,7 @@ class Library {
     const used = new Map();
     for (const site of Object.values(this.shelf.sites)) used.set(site.style, (used.get(site.style) ?? 0) + 1);
     const times = (style) => used.get(style) ?? 0;
-    const choices = this.papers.holiday.length && new Date().getMonth() === 11 && crypto.randomInt(5) === 0 ? this.papers.holiday : this.papers.everyday;
+    const choices = this.papers.holiday.length && crypto.randomInt(5) < holidayShare(today()) ? this.papers.holiday : this.papers.everyday;
     const fewest = Math.min(...choices.map(times));
     const rank = (style) => crypto.createHash("sha1").update(`${this.seed} ${name} ${style}`).digest("hex");
     return choices.filter((style) => times(style) === fewest).map((style) => [rank(style), style]).sort()[0]?.[1] ?? "fold";
