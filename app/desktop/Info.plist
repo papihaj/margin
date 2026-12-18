@@ -12,6 +12,7 @@
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUPublicEDKey</key><string>KJWBGtcdOS66gqGLiUHmgk0CFdJWyY6nSfluDc8d980=</string>
   <key>SUFeedURL</key><string>https://github.com/papihaj/margin/releases/latest/download/appcast.xml</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
