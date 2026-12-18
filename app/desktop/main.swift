@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import ServiceManagement
 import Sparkle
 import WebKit
@@ -173,7 +172,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var windows: [NoteWindow] = []
     var status: NSStatusItem!
     var updater: SPUStandardUpdaterController?
-    var allKey: EventHotKeyRef?
     var dragged: NoteWindow?
     var dragOffset = NSPoint.zero
     var dragTimer: Timer?
@@ -196,22 +194,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         get { settings.bool(forKey: "hidden") }
         set { settings.set(newValue, forKey: "hidden") }
     }
-    var onTop: Bool {
-        get { settings.object(forKey: "onTop") as? Bool ?? true }
-        set { settings.set(newValue, forKey: "onTop") }
-    }
-    var compact: Bool {
-        get { settings.bool(forKey: "compact") }
-        set { settings.set(newValue, forKey: "compact") }
-    }
+    let onTop = true
+    let compact = false
     var dark: Bool {
         get { settings.bool(forKey: "dark") }
         set { settings.set(newValue, forKey: "dark") }
     }
-    var tossing: Bool {
-        get { settings.object(forKey: "toss") as? Bool ?? !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-        set { settings.set(newValue, forKey: "toss") }
-    }
+    var tossing: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     var size: String {
         get { settings.string(forKey: "size").flatMap { AppDelegate.sizes[$0] == nil ? nil : $0 } ?? "medium" }
         set { settings.set(newValue, forKey: "size") }
@@ -252,7 +241,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         fill(menu)
         status.menu = menu
         installKeyMenus()
-        registerHotKey()
         watchForUndo()
         if looksForUpdates { updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil) }
         library.onChange = { [weak self] in self?.applySoon() }
@@ -569,7 +557,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             item.keyEquivalentModifierMask = modifiers
             item.target = self
         }
-        add("Open Margin", #selector(openAll), key: "n", with: [.control, .option])
+        add("Open Margin", #selector(openAll))
         add(hidden ? "Show notes" : "Hide notes", #selector(toggle))
         add("Gather notes on this screen", #selector(gather))
         menu.addItem(.separator())
@@ -662,24 +650,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "dark": dark, "toss": tossing, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "updates": updater != nil, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["size": size, "dark": dark, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "updates": updater != nil, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
         switch name {
         case "shown": setHidden(!(value as? Bool ?? true))
-        case "onTop":
-            onTop = value as? Bool ?? true
-            redraw()
         case "dark":
             dark = value as? Bool ?? false
             windows.forEach { $0.dark = dark }
-        case "compact":
-            compact = value as? Bool ?? false
-            windows.forEach { $0.compact = compact }
-        case "toss":
-            tossing = value as? Bool ?? true
-            windows.forEach { $0.tossing = tossing }
         case "fading":
             do {
                 try library.setFading(value as? Bool ?? true)
@@ -802,17 +781,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         ])
         submenu("Window", [("Close", #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = main
-    }
-
-    func registerHotKey() {
-        if testFolder != nil { return }
-        var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
-            let delegate = Unmanaged<AppDelegate>.fromOpaque(context!).takeUnretainedValue()
-            DispatchQueue.main.async { delegate.openAll() }
-            return noErr
-        }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), nil)
-        RegisterEventHotKey(UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4C52_4E31), id: 2), GetApplicationEventTarget(), 0, &allKey)
     }
 
     func watchForTests() {

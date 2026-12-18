@@ -336,10 +336,10 @@ function open(name) {
 for (const button of document.querySelectorAll("nav button")) button.addEventListener("click", () => open(button.dataset.tab));
 
 const send = (message) => native?.postMessage(message);
-const state = { hidden: false, onTop: true, login: false, size: "medium", compact: false, dark: false, toss: false, fading: true, notice: false, updates: false };
+const state = { login: false, size: "medium", dark: false, fading: true, notice: false, updates: false };
 window.setState = (next) => {
   Object.assign(state, next);
-  for (const [id, on] of [["shown", !state.hidden], ["onTop", state.onTop], ["login", state.login], ["compact", state.compact], ["dark", state.dark], ["toss", state.toss], ["fading", state.fading]]) {
+  for (const [id, on] of [["login", state.login], ["dark", state.dark], ["fading", state.fading]]) {
     document.getElementById(id).setAttribute("aria-checked", String(on));
   }
   document.body.classList.toggle("dark", state.dark);
@@ -356,7 +356,6 @@ for (const button of document.querySelectorAll("[data-set]")) {
   button.addEventListener("click", () => send({ cmd: "set", name: button.dataset.set, value: button.getAttribute("aria-checked") !== "true" }));
 }
 for (const button of document.querySelectorAll("#size button")) button.addEventListener("click", () => send({ cmd: "set", name: "size", value: button.dataset.size }));
-document.getElementById("gather").addEventListener("click", () => send({ cmd: "gather" }));
 document.getElementById("told").addEventListener("click", () => send({ cmd: "told" }));
 document.getElementById("folder").addEventListener("click", () => send({ cmd: "extension" }));
 document.getElementById("update").addEventListener("click", () => send({ cmd: "update" }));

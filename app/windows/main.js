@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, screen, session, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, net, powerMonitor, screen, session, shell, systemPreferences } = require("electron");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const os = require("node:os");
@@ -38,10 +38,10 @@ function keep(name, value) {
 }
 
 const hidden = () => setting("hidden", false) === true;
-const onTop = () => setting("onTop", true) === true;
-const compact = () => setting("compact", false) === true;
+const onTop = () => true;
+const compact = () => false;
 const dark = () => setting("dark", false) === true;
-const tossing = () => setting("toss", !systemPreferences.getAnimationSettings().prefersReducedMotion) === true;
+const tossing = () => !systemPreferences.getAnimationSettings().prefersReducedMotion;
 const noteSize = () => (Object.hasOwn(Placement.SIZES, settings.size) ? settings.size : "medium");
 
 let routes;
@@ -570,7 +570,7 @@ function folderReady() {
 
 function report() {
   if (!allNotes || allNotes.isDestroyed()) return;
-  const state = { hidden: hidden(), onTop: onTop(), size: noteSize(), compact: compact(), dark: dark(), toss: tossing(), fading: library.fading, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady(), updates: looksForUpdates };
+  const state = { size: noteSize(), dark: dark(), fading: library.fading, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady(), updates: looksForUpdates };
   allNotes.webContents.executeJavaScript(`void (window.setState && window.setState(${JSON.stringify(state)}))`).catch(() => {});
 }
 
@@ -578,16 +578,10 @@ function change(name, value) {
   switch (name) {
     case "shown":
       return setHidden(value === false);
-    case "onTop":
-      keep("onTop", value !== false);
-      redraw();
-      break;
     case "dark":
-    case "compact":
-    case "toss":
       keep(name, value === true);
       for (const window of windows) {
-        window[name === "toss" ? "tossing" : name] = value === true;
+        window.dark = value === true;
         window.push();
       }
       break;
@@ -636,7 +630,7 @@ function openAll(section) {
 function fillMenu() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Open Margin", accelerator: "Control+Alt+N", registerAccelerator: false, click: () => openAll() },
+    { label: "Open Margin", click: () => openAll() },
     { label: hidden() ? "Show notes" : "Hide notes", click: () => setHidden(!hidden()) },
     { label: "Gather notes on this screen", click: gather },
     { type: "separator" },
@@ -707,9 +701,6 @@ async function begin() {
   tray.setToolTip("Margin");
   tray.on("click", () => openAll());
   fillMenu();
-  if (!testFolder) {
-    globalShortcut.register("Control+Alt+N", () => openAll());
-  }
   library.onChange = applySoon;
   library.onTrash = toss;
   library.held = inUse;
@@ -766,6 +757,5 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
     });
   });
-  app.on("will-quit", () => globalShortcut.unregisterAll());
   app.whenReady().then(begin).catch((error) => fail("Margin can't start.", error.message));
 }

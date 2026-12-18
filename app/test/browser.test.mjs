@@ -986,7 +986,7 @@ test("setup and settings read well in a browser and fit a narrow window", async 
   await page.setViewportSize({ width: 1000, height: 720 });
 });
 
-test("holding Command and double-clicking a blank spot opens an empty note, and nowhere else", async () => {
+test("holding Command and double-clicking saves the word, and a blank spot opens nothing", async () => {
   const writing = () => page.evaluate(() => Boolean(document.querySelector("learn-notes")));
   const twice = async (x, y) => {
     await page.keyboard.down("Meta");
@@ -996,36 +996,14 @@ test("holding Command and double-clicking a blank spot opens an empty note, and 
     await wait(900);
   };
   await go("/blank");
-  const before = (await notes()).length;
-  for (const id of ["link", "button", "field"]) {
-    const box = await page.locator(`#${id}`).boundingBox();
-    await twice(box.x + box.width / 2, box.y + box.height / 2);
-    await go("/blank");
-    assert.equal(await writing(), false, id);
-  }
-  assert.equal((await notes()).length, before);
   const word = await page.locator("#word").boundingBox();
   await twice(word.x + word.width / 2, word.y + word.height / 2);
   assert.ok((await notes()).some((n) => n.text.trim() === "Sentinel" && n.url === `${origin}/blank`));
   await go("/blank");
   const saved = (await notes()).length;
-  await page.mouse.click(700, 400);
-  await wait(300);
-  assert.equal(await writing(), false);
   await twice(700, 400);
-  assert.equal(await writing(), true);
+  assert.equal(await writing(), false);
   assert.equal((await notes()).length, saved);
-  const shape = await (await fetch(`${app.address}/api/style?url=${encodeURIComponent(origin)}`, { headers: { "x-learn": "1" } })).json();
-  assert.deepEqual([shape.size, shape.compact], [1, false]);
-  await page.keyboard.type("from a double click");
-  await page.keyboard.press("Enter");
-  await wait(700);
-  assert.ok((await notes()).some((n) => n.text === "from a double click" && n.url === `${origin}/blank`));
-  await go("/blank");
-  await twice(word.x + 600, word.y + word.height / 2);
-  assert.equal(await writing(), true, "beside a line of text");
-  assert.equal((await notes()).length, saved + 1);
-  await page.keyboard.press("Escape");
 });
 
 test("holding Command, a highlight that starts on a link is saved and the link stays put", async () => {

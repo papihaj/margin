@@ -169,7 +169,7 @@ test("gather lines the notes up without overlap", async () => {
   assert.ok((await api.all()).notes.every((n) => !n.group));
 });
 
-test("the settings change size, layering and visibility", async () => {
+test("the settings change size, and the menu hides the notes", async () => {
   await settings();
   await until(async () => (await inWindow("document.querySelector('#size [aria-pressed=true]')?.dataset.size")) === "medium", "size shown");
   const click = (selector) => inWindow(`(document.querySelector('${selector}').click(), true)`);
@@ -177,11 +177,8 @@ test("the settings change size, layering and visibility", async () => {
   await until(async () => (await look()).windows.every((w) => w.frame[2] === 199 && w.frame[3] === 202), "small");
   await click('#size [data-size="large"]');
   await until(async () => (await look()).windows.every((w) => w.frame[2] === 281), "large");
-  await click("#onTop");
-  await until(async () => (await look()).windows.every((w) => w.level === 0), "not on top");
-  await click("#shown");
+  await inWindow('(send({ cmd: "set", name: "shown", value: false }), true)');
   await until(async () => (await look()).windows.every((w) => !w.visible), "hidden");
-  await until(async () => (await inWindow("document.getElementById('shown').getAttribute('aria-checked')")) === "false", "switch off");
 });
 
 test("a new note still shows while the others are hidden", async () => {
@@ -208,7 +205,6 @@ test("places and settings are kept after a restart, and setup does not open agai
   const state = await look();
   assert.equal(state.open, false);
   assert.equal(state.size, "large");
-  assert.equal(state.onTop, false);
   assert.equal(state.hidden, true);
   assert.deepEqual((await api.all()).notes.map((n) => [n.id, n.x, n.y]), places);
 });
@@ -445,39 +441,21 @@ test("wide and tall notes gather without overlap, pile together and fly to the T
   assert.deepEqual(windowOf(await look(), plain.id).frame.slice(2), under.slice(2));
 
   await settings();
-  const on = () => inWindow("document.getElementById('toss').getAttribute('aria-checked')");
-  if ((await on()) !== "true") await inWindow("(document.getElementById('toss').click(), true)");
   await until(async () => (await inNote(tallNote.id, "window.tossing")) === true, "switched on");
   const before = (await look()).landed.length;
   await inNote(tallNote.id, "(document.querySelector('#stage .delete').click(), true)");
   await until(async () => (await look()).landed.length === before + 1, "landed");
   assert.ok(!(await api.all()).notes.some((n) => n.id === tallNote.id));
-  await inWindow("(document.getElementById('toss').click(), true)");
 });
 
-test("compact text applies to the notes on screen", async () => {
-  const [first] = (await api.all()).notes;
-  await shows(first.id, first.text);
-  await settings();
-  const compact = () => inNote(first.id, "document.body.classList.contains('compact')");
-  assert.equal(await compact(), false);
-  await inWindow("(document.getElementById('compact').click(), true)");
-  await until(async () => (await compact()) === true, "compact");
-  await inWindow("(document.getElementById('compact').click(), true)");
-  await until(async () => (await compact()) === false, "regular");
-});
-
-test("a crumpled note flies to the Trash when that is switched on", async () => {
+test("a crumpled note flies to the Trash", async () => {
   const note = (await api.add("watch me fly", "https://fly.example")).note;
   await settings();
-  const on = () => inWindow("document.getElementById('toss').getAttribute('aria-checked')");
-  if ((await on()) !== "true") await inWindow("(document.getElementById('toss').click(), true)");
   await until(async () => (await inNote(note.id, "window.tossing")) === true, "switched on");
   const before = (await look()).landed.length;
   await inNote(note.id, "(document.querySelector('#stage .delete').click(), true)");
   await until(async () => (await look()).landed.length === before + 1, "landed");
   assert.ok(!(await api.all()).notes.some((n) => n.id === note.id));
-  await inWindow("(document.getElementById('toss').click(), true)");
 });
 
 test("many notes share one web process, and all come back if it crashes", async () => {
