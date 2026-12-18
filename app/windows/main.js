@@ -1,10 +1,13 @@
-const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, session, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, screen, session, shell, systemPreferences } = require("electron");
 const fs = require("node:fs");
+const { spawn } = require("node:child_process");
 const os = require("node:os");
 const path = require("node:path");
 const { shapeOf } = require("./library");
 const { makeRoutes, startServer, checkRegularly } = require("./server");
 const Placement = require("./placement");
+const Update = require("./update");
+const { updateKey } = require("./package.json");
 
 const environment = process.env;
 const resources = __dirname;
@@ -13,6 +16,9 @@ const dataFolder = environment.MARGIN_DATA ?? path.join(app.getPath("appData"), 
 const extensionFolder = environment.MARGIN_EXTENSION_DIR ?? path.join(os.homedir(), "Margin Extension");
 const testFolder = environment.MARGIN_TEST_DIR;
 const icon = path.join(resources, "extension/icons/128.png");
+const feed = (testFolder && environment.MARGIN_UPDATE_FEED) || Update.FEED;
+const looksForUpdates = Boolean(updateKey) && (!testFolder || environment.MARGIN_TEST_UPDATES === "1");
+const DAY = 86_400_000;
 
 fs.mkdirSync(path.join(dataFolder, "Browser"), { recursive: true });
 app.setPath("userData", path.join(dataFolder, "Browser"));
@@ -55,6 +61,7 @@ let restarting = false;
 let restarts = [];
 let quitting = false;
 let flushing = false;
+let updating = false;
 const typing = new Map();
 const crumpled = new Map();
 
@@ -507,6 +514,49 @@ async function redraw() {
   rebuild();
 }
 
+const tell = (message, detail) => dialog.showMessageBox({ type: "info", title: "Margin", message, detail });
+
+async function install(installer) {
+  await flush();
+  await new Promise((started, failed) => {
+    const child = spawn(installer, ["--updated"], { detached: true, stdio: "ignore" });
+    child.once("error", failed);
+    child.once("spawn", () => {
+      child.unref();
+      started();
+    });
+  });
+  quitting = true;
+  app.quit();
+}
+
+async function checkForUpdate(asked) {
+  if (!looksForUpdates || updating) return;
+  updating = true;
+  let chosen = false;
+  try {
+    const release = await Update.findUpdate({ fetch: net.fetch, feed, key: updateKey, current: app.getVersion() });
+    keep("checkedForUpdates", Date.now());
+    if (!release) {
+      if (asked) await tell("Margin is up to date.", `You have version ${app.getVersion()}.`);
+      return;
+    }
+    const { response } = await dialog.showMessageBox({ type: "info", title: "Margin", message: `Margin ${release.version} is available.`, detail: "Margin will download it, install it and open again. This can take a few minutes. Your notes stay where they are.", buttons: ["Install update", "Later"], defaultId: 0, cancelId: 1, noLink: true });
+    if (response !== 0) return;
+    chosen = true;
+    await install(await Update.fetchInstaller({ fetch: net.fetch, feed, release }));
+  } catch (error) {
+    console.error(error.message);
+    if (asked || chosen) await tell("Margin couldn't update.", "Nothing was changed. Check your internet connection and try again later.");
+  } finally {
+    updating = false;
+  }
+}
+
+function checkDaily() {
+  if (Date.now() - setting("checkedForUpdates", 0) >= DAY) checkForUpdate(false);
+}
+
 const tellsAboutFading = () => library.fading && !setting("toldAboutFading", false);
 const opensAtLogin = () => !testFolder && app.getLoginItemSettings().openAtLogin;
 
@@ -520,7 +570,7 @@ function folderReady() {
 
 function report() {
   if (!allNotes || allNotes.isDestroyed()) return;
-  const state = { hidden: hidden(), onTop: onTop(), size: noteSize(), compact: compact(), dark: dark(), toss: tossing(), fading: library.fading, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady() };
+  const state = { hidden: hidden(), onTop: onTop(), size: noteSize(), compact: compact(), dark: dark(), toss: tossing(), fading: library.fading, notice: tellsAboutFading(), login: opensAtLogin(), connected: routes.browserSeen !== null, folderReady: folderReady(), updates: looksForUpdates };
   allNotes.webContents.executeJavaScript(`void (window.setState && window.setState(${JSON.stringify(state)}))`).catch(() => {});
 }
 
@@ -625,6 +675,7 @@ function receive(event, body) {
   }
   if (body.cmd === "demo") openOutside(`${address}/demo`);
   if (body.cmd === "extension") shell.showItemInFolder(extensionFolder);
+  if (body.cmd === "update") checkForUpdate(true);
   if (body.cmd === "quit") app.quit();
 }
 
@@ -682,6 +733,10 @@ async function begin() {
     openAll("setup");
   } else if (tellsAboutFading()) {
     openAll();
+  }
+  if (looksForUpdates) {
+    setTimeout(checkDaily, 10_000);
+    setInterval(checkDaily, 3_600_000);
   }
   console.log(`Margin ready on ${address}`);
 }

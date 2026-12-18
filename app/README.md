@@ -21,6 +21,7 @@ It copies the extension to `~/Margin Extension` when it starts.
 ## Windows
 
     sh windows/build.sh         # build build/Margin-Setup.exe, an installer for 64-bit Windows
+    sh windows/release.sh       # build it and sign the update files
 
 The Windows version uses the same `ui` and `extension` folders. Its notes are kept in `%APPDATA%\Margin\notes.json`.
 `windows/serve.js` runs only its service, so the service and browser tests can check it:
@@ -29,6 +30,11 @@ The Windows version uses the same `ui` and `extension` folders. Its notes are ke
     MARGIN_BINARY="$PWD/windows/serve.js" node --test test/service.test.mjs
 
 Two service tests set things up in a Mac-only way and fail against it.
+
+The Windows app checks the latest GitHub release once a day for `windows-update.json`. It installs an update only if
+that file is signed with the same key as Mac updates, whose public half is `SUPublicEDKey` in `desktop/Info.plist`.
+Without that key, the app is built with updates switched off. Each release needs `Margin-Setup.exe`,
+`windows-update.json` and `windows-update.json.sig`.
 
 ## Tests
 

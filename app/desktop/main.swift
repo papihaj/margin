@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import ServiceManagement
+import Sparkle
 import WebKit
 
 let environment = ProcessInfo.processInfo.environment
@@ -13,6 +14,8 @@ let extensionFolder = environment["MARGIN_EXTENSION_DIR"].map { URL(fileURLWithP
 let testFolder = environment["MARGIN_TEST_DIR"].map { URL(fileURLWithPath: $0) }
 let testWeek: Double? = testFolder == nil ? nil : environment["MARGIN_TEST_WEEK"].flatMap { Double($0) }.flatMap { $0 > 0 ? $0 : nil }
 let settings = UserDefaults(suiteName: environment["MARGIN_SETTINGS"] ?? "local.margin.settings")!
+let signsUpdates = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
+let looksForUpdates = signsUpdates && (testFolder == nil || environment["MARGIN_TEST_UPDATES"] == "1")
 
 func isFadingOn() -> Bool { settings.object(forKey: "fading") as? Bool ?? true }
 
@@ -169,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var address: String { "http://127.0.0.1:\(server.port)" }
     var windows: [NoteWindow] = []
     var status: NSStatusItem!
+    var updater: SPUStandardUpdaterController?
     var hotKey: EventHotKeyRef?
     var allKey: EventHotKeyRef?
     var dragged: NoteWindow?
@@ -251,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         installKeyMenus()
         registerHotKey()
         watchForUndo()
+        if looksForUpdates { updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil) }
         library.onChange = { [weak self] in self?.applySoon() }
         library.onTrash = { [weak self] ids in self?.toss(ids) }
         library.held = { [weak self] in self?.inUse() ?? [] }
@@ -658,7 +663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let connected = routes.browserSeen != nil
         let manifest = (try? Data(contentsOf: extensionFolder.appendingPathComponent("manifest.json")))
             .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "dark": dark, "toss": tossing, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
+        allNotes.update(["hidden": hidden, "onTop": onTop, "size": size, "compact": compact, "dark": dark, "toss": tossing, "fading": library.fading, "notice": tellsAboutFading, "login": opensAtLogin, "updates": updater != nil, "connected": connected, "folderReady": manifest?["name"] as? String == "Margin"])
     }
 
     func change(_ name: String, to value: Any?) {
@@ -774,6 +779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         case "demo": NSWorkspace.shared.open(URL(string: "\(address)/demo")!)
         case "extension": NSWorkspace.shared.activateFileViewerSelecting([extensionFolder])
         case "quit": quit()
+        case "update": updater?.checkForUpdates(nil)
         default: break
         }
     }

@@ -29,6 +29,10 @@ To choose a colour, your browser downloads the page's icons and preview picture
 from wherever the page keeps them, which may be another company's server. These
 downloads do not include your sign-in cookies. Your notes are not sent with them.
 
+The Margin app asks GitHub once a day whether there is a newer version, and
+downloads it only if you choose to install it. GitHub sees your internet address,
+as it does for any download. Your notes are not sent.
+
 Margin has no account, no analytics and no server of its own. The developer does
 not receive your information. It is not sold, shared or used for advertising.
 
