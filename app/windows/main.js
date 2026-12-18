@@ -637,7 +637,7 @@ function fillMenu() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open Margin", accelerator: "Control+Alt+N", registerAccelerator: false, click: () => openAll() },
-    { label: hidden() ? "Show notes" : "Hide notes", accelerator: "Control+Alt+L", registerAccelerator: false, click: () => setHidden(!hidden()) },
+    { label: hidden() ? "Show notes" : "Hide notes", click: () => setHidden(!hidden()) },
     { label: "Gather notes on this screen", click: gather },
     { type: "separator" },
     { label: "Quit Margin", click: () => app.quit() },
@@ -708,7 +708,6 @@ async function begin() {
   tray.on("click", () => openAll());
   fillMenu();
   if (!testFolder) {
-    globalShortcut.register("Control+Alt+L", () => setHidden(!hidden()));
     globalShortcut.register("Control+Alt+N", () => openAll());
   }
   library.onChange = applySoon;

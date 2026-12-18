@@ -173,7 +173,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
     var windows: [NoteWindow] = []
     var status: NSStatusItem!
     var updater: SPUStandardUpdaterController?
-    var hotKey: EventHotKeyRef?
     var allKey: EventHotKeyRef?
     var dragged: NoteWindow?
     var dragOffset = NSPoint.zero
@@ -571,7 +570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             item.target = self
         }
         add("Open Margin", #selector(openAll), key: "n", with: [.control, .option])
-        add(hidden ? "Show notes" : "Hide notes", #selector(toggle), key: "l", with: [.control, .option])
+        add(hidden ? "Show notes" : "Hide notes", #selector(toggle))
         add("Gather notes on this screen", #selector(gather))
         menu.addItem(.separator())
         add("Quit Margin", #selector(quit), key: "q")
@@ -810,13 +809,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
             let delegate = Unmanaged<AppDelegate>.fromOpaque(context!).takeUnretainedValue()
-            var pressed = EventHotKeyID()
-            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &pressed)
-            let number = pressed.id
-            DispatchQueue.main.async { if number == 2 { delegate.openAll() } else { delegate.toggle() } }
+            DispatchQueue.main.async { delegate.openAll() }
             return noErr
         }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), nil)
-        RegisterEventHotKey(UInt32(kVK_ANSI_L), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4C52_4E31), id: 1), GetApplicationEventTarget(), 0, &hotKey)
         RegisterEventHotKey(UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4C52_4E31), id: 2), GetApplicationEventTarget(), 0, &allKey)
     }
 
