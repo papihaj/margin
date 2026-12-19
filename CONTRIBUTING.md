@@ -8,7 +8,7 @@ Thank you for helping. Ideas and bug reports are welcome on the
 You need a Mac with an Apple chip, macOS 14 or later, the Xcode command line
 tools and Node.js 20 or later.
 
-    cd mock-app
+    cd app
     ./start.sh                              # build the app and run it
     node --test test/service.test.mjs       # no windows
     npm install --no-save playwright@1.58.2
@@ -17,7 +17,7 @@ tools and Node.js 20 or later.
     node --test test/app.test.mjs           # windows appear on screen
 
 Quit your own copy of Margin before you run `./start.sh`, because both use the
-same port and notes. The [developer notes](mock-app/README.md) say what is in
+same port and notes. The [developer notes](app/README.md) say what is in
 each folder.
 
 ## Send a change

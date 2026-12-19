@@ -25,9 +25,9 @@ jobs:
         with:
           node-version: 22
       - run: sh desktop/build.sh
-        working-directory: mock-app
+        working-directory: app
       - run: node --test test/service.test.mjs
-        working-directory: mock-app
+        working-directory: app
 
   browser:
     name: Browser tests
@@ -41,13 +41,13 @@ jobs:
         with:
           node-version: 22
       - run: sh desktop/build.sh
-        working-directory: mock-app
+        working-directory: app
       - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
-        working-directory: mock-app
+        working-directory: app
       - run: npx playwright install chromium
-        working-directory: mock-app
+        working-directory: app
       - run: node --test test/browser.test.mjs
-        working-directory: mock-app
+        working-directory: app
 
   app:
     name: Mac app tests (report only)
@@ -62,6 +62,6 @@ jobs:
         with:
           node-version: 22
       - run: sh desktop/build.sh
-        working-directory: mock-app
+        working-directory: app
       - run: node --test test/app.test.mjs
-        working-directory: mock-app
+        working-directory: app
