@@ -1,8 +1,8 @@
 # Margin privacy policy
 
-Last updated: 29 November 2026
+Last updated: 18 December 2026
 
-This covers the Margin browser extension and the Margin app for Mac.
+This covers the Margin browser extension and the Margin app for Mac and Windows.
 
 ## What the extension handles
 
@@ -11,7 +11,7 @@ This covers the Margin browser extension and the Margin app for Mac.
 | The text you highlight, or type into a new note | When you save it | To make your note |
 | The address and title of that page | When you save a note or start a new one | So the note can link back to the page |
 | The page's colours, icons and preview picture | When you save a note or start a new one, even if you then cancel | To choose the note's colour |
-| Whether you held ⌘ while highlighting | On web pages while the extension is installed. Nothing is read or sent unless you do | To save that highlight |
+| Whether you held ⌘ (Ctrl on Windows) while highlighting | On web pages while the extension is installed. Nothing is read or sent unless you do | To save that highlight |
 | Whether you have highlighted something | Only in tabs where you turned Margin on | To show the Save note button |
 
 A note you started typing but did not save is kept in your browser. It is removed
@@ -23,7 +23,8 @@ marked for one-time codes or card details, and text that is hidden on the page.
 ## Where it goes
 
 Your notes are sent only to the Margin app on your own computer, at the address
-`127.0.0.1`. The app keeps them in `~/Library/Application Support/Margin`.
+`127.0.0.1`. The app keeps them in `~/Library/Application Support/Margin` on a
+Mac, or `%APPDATA%\Margin` on Windows.
 
 To choose a colour, your browser downloads the page's icons and preview picture
 from wherever the page keeps them, which may be another company's server. These
@@ -38,24 +39,25 @@ not receive your information. It is not sold, shared or used for advertising.
 
 Other programs and browser extensions installed on your computer could read the
 notes held by the Margin app.
-If your Mac has more than one user account signed in at once, only one of them can
+If your computer has more than one user account signed in at once, only one of them can
 run Margin at a time, and a browser in another account would save to that one.
 
 ## How long it is kept
 
-A note fades over a week and then moves to your Mac's Trash. Clicking it, editing
+A note fades over a week and then moves to your Trash (the Recycle Bin on Windows). Clicking it, editing
 it or saving the same words from the same page again starts a new week. If a
-note's week ends while Margin is closed or your Mac is asleep, it stays for one
+note's week ends while Margin is closed or your computer is asleep, it stays for one
 more day after Margin is running again. You can turn fading off under
 **Settings** in the Margin window, and then a note stays until you delete it.
 
 A note you delete, or one that has faded, is saved as a small text file in your
-Mac's Trash, with its link, and stays there until you empty the Trash. Notes that
+Trash or Recycle Bin, with its link, and stays there until you empty it. Notes that
 leave together share one file.
 
 To remove everything, quit Margin, remove the extension from your browser, delete
-the app, delete the `Margin Extension` folder in your home folder, and delete
-these items in your Library folder:
+the app, and delete the `Margin Extension` folder in your home folder. On Windows,
+also delete `%APPDATA%\Margin`. On a Mac, also delete these items in your Library
+folder:
 
 - `Application Support/Margin` (your notes)
 - `WebKit/local.margin.app` (can hold words you typed that were not saved)
