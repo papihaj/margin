@@ -81,22 +81,20 @@ Keep the **Margin Extension** folder where it is, because your browser uses it.
 
 ## How to use it
 
-⌘ is the Command key, ⌥ is the Option key and ⌃ is the Control key. On Windows,
-use Ctrl instead of ⌘, and Ctrl Alt instead of ⌃ ⌥.
+⌘ is the Command key. On Windows, use Ctrl instead of ⌘.
 
 | To do this | Do this |
 |---|---|
 | Save a highlight | Hold ⌘ while you highlight text |
 | Edit a note | Click its words on your screen and type |
-| Write your own note | Hold ⌘ and double-click a blank spot on a web page, type, then press Return or click elsewhere |
 | Resize a note | Drag one of its corners |
 | Make a note wider or taller | Drag one of its sides |
 | Delete a note | Click ✕. It goes to the Trash (the Recycle Bin on Windows) |
 | Keep a note another week | Click or edit it. Otherwise it fades over a week, then goes to the Trash. You can turn this off in Settings |
 | Group notes | Drop one right on top of another |
 | Undo a grouping | Press ⌘ Z right after you drop the note |
-| Hide or show your notes | Press ⌃ ⌥ L |
-| See all your notes | Press ⌃ ⌥ N |
+| Hide or show your notes | Choose Hide notes from the Margin icon in your menu bar (the tray on Windows) |
+| See all your notes | Choose Open Margin from the Margin icon in your menu bar (the tray on Windows) |
 | Change a note's paper | In that window, point to a note and click the page button at its top right |
 | Select notes | In that window, point to a note and click the circle at its top left |
 

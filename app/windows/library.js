@@ -87,6 +87,22 @@ const sorted = (value) => {
 const written = (shelf) => JSON.stringify(sorted(shelf), null, 2);
 const copy = (shelf) => structuredClone({ ...shelf, sites: { ...shelf.sites } });
 
+// Families that are only used in their season, never in the everyday mix.
+const seasons = ["Christmas", "Winter"];
+
+// Out of 5 new websites, how many get a seasonal design, and from which families.
+// Christmas designs stop after the 25th; winter ones are common until New Year's Day, then rarer until March.
+function season(day) {
+  const [month, date] = [day.getMonth() + 1, day.getDate()];
+  if (month === 12 && date <= 14) return { share: 1, families: ["Christmas", "Winter"] };
+  if (month === 12 && date <= 25) return { share: 3, families: ["Christmas", "Winter"] };
+  if (month === 12 || (month === 1 && date === 1)) return { share: 3, families: ["Winter"] };
+  if (month === 1 || month === 2) return { share: 1, families: ["Winter"] };
+  return { share: 0, families: [] };
+}
+
+const today = () => (process.env.MARGIN_TODAY ? new Date(`${process.env.MARGIN_TODAY}T12:00:00`) : new Date());
+
 function readPapers(file) {
   const line = fs.readFileSync(file, "utf8").split(/\r?\n/).find((one) => one.startsWith("  families: "));
   if (!line) throw new Refused(500, "The note designs could not be read.");
@@ -97,10 +113,10 @@ function readPapers(file) {
     return Array.from({ length: longest }, (_, at) => slugs.filter((list) => at < list.length).map((list) => list[at])).flat();
   };
   const order = mixed(families);
-  const everyday = mixed(families.filter((family) => family[0] !== "Holiday"));
+  const everyday = mixed(families.filter((family) => !seasons.includes(family[0])));
   if (!everyday.length) throw new Refused(500, "The note designs could not be read.");
-  const holiday = mixed(families.filter((family) => family[0] === "Holiday"));
-  return { order, everyday, holiday };
+  const seasonal = Object.fromEntries(seasons.map((name) => [name, mixed(families.filter((family) => family[0] === name))]));
+  return { order, everyday, seasonal };
 }
 
 function siteOf(address) {
@@ -219,7 +235,9 @@ class Library {
     const used = new Map();
     for (const site of Object.values(this.shelf.sites)) used.set(site.style, (used.get(site.style) ?? 0) + 1);
     const times = (style) => used.get(style) ?? 0;
-    const choices = this.papers.holiday.length && new Date().getMonth() === 11 && crypto.randomInt(5) === 0 ? this.papers.holiday : this.papers.everyday;
+    const now = season(today());
+    const seasonal = now.families.flatMap((name) => this.papers.seasonal[name] ?? []);
+    const choices = seasonal.length && crypto.randomInt(5) < now.share ? seasonal : this.papers.everyday;
     const fewest = Math.min(...choices.map(times));
     const rank = (style) => crypto.createHash("sha1").update(`${this.seed} ${name} ${style}`).digest("hex");
     return choices.filter((style) => times(style) === fewest).map((style) => [rank(style), style]).sort()[0]?.[1] ?? "fold";

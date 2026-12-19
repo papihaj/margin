@@ -10,19 +10,6 @@
   if (window.__learnHold?.()) return;
   window.__learnHold = alive;
   const HELD = navigator.platform.startsWith("Win") ? "ctrlKey" : "metaKey";
-  const BUSY = "a[href], button, input, textarea, select, label, summary, video, audio, canvas, embed, object, [contenteditable]:not([contenteditable=false]), [onclick], [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [role=row], [role=gridcell], [role=treeitem], [role=textbox]";
-  const written = (element, x, y) => [...element.childNodes].some((node) => {
-    if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) return false;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    return [...range.getClientRects()].some((box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom);
-  });
-  const blank = (event) => {
-    const path = event.composedPath();
-    const [at] = path;
-    if (!(at instanceof Element) || path.some((node) => node.matches?.(BUSY))) return false;
-    return getComputedStyle(at).cursor !== "pointer" && !written(at, event.clientX, event.clientY);
-  };
   const send = (message) => {
     try {
       ext.runtime.sendMessage(message).catch(() => {});
@@ -62,12 +49,6 @@
       setTimeout(() => removeEventListener("click", stay, true));
     }
     if (clicked && event.detail < 2) return;
-    if (clicked && blank(event)) {
-      if (event.detail !== 2 || !alive()) return;
-      getSelection()?.removeAllRanges();
-      send({ type: "blank", at: window === top ? { x: event.clientX, y: event.clientY } : null });
-      return;
-    }
     waiting = setTimeout(() => {
       if (!changed || !alive()) return;
       let field = document.activeElement;

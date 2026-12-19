@@ -370,7 +370,6 @@ const ROUTES = {
     return result;
   },
   save: (_, sender) => handleCommand("save", sender.tab).then(() => ({})),
-  blank: ({ at }, sender) => save(sender.tab, undefined, false, { at }).then(() => ({})),
   held: ({ text }, sender) => handleCommand("save", sender.tab, text, sender.frameId > 0).then(() => ({})),
   idle: async (_, sender) => ({ on: await isOn(sender.tab?.id) }),
   restored: async (_, sender) => {
