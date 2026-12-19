@@ -15,7 +15,10 @@ const stored = () => JSON.parse(readFileSync(file(), "utf8"));
 const bin = () => join(data, "Trash");
 const families = JSON.parse(/ {2}families: (.*),\n/.exec(types())[1]);
 const papers = families.flatMap(([, list]) => list.map(([slug]) => slug));
-const holiday = families.find(([name]) => name === "Holiday")[1].map(([slug]) => slug);
+const family = (wanted) => families.find(([name]) => name === wanted)[1].map(([slug]) => slug);
+const christmas = family("Christmas");
+const winter = family("Winter");
+const holiday = [...christmas, ...winter];
 
 beforeEach(async () => {
   data = folder();
@@ -516,17 +519,24 @@ test("holiday designs are only used when chosen", async () => {
   assert.equal((await api.all()).notes.find((n) => n.id === first.id).style, "reindeer");
 });
 
-test("over Christmas most new websites get a holiday design, and none once the holidays are over", async () => {
-  const holidays = async (day, from) => {
+test("Christmas designs are common until the 25th, then winter ones until New Year, then a few winter ones until March", async () => {
+  const on = async (day, from) => {
     await app.stop();
     app = await start({ data, env: { MARGIN_TODAY: day } });
     api = client(app.address);
     for (let i = from; i < from + 40; i++) await api.add(`site ${i}`, `https://site${i}.example`);
-    return (await api.all()).notes.filter((n) => Number(/site(\d+)/.exec(n.url)[1]) >= from && holiday.includes(n.style)).length;
+    const styles = (await api.all()).notes.filter((n) => Number(/site(\d+)/.exec(n.url)[1]) >= from).map((n) => n.style);
+    return { christmas: styles.filter((s) => christmas.includes(s)).length, winter: styles.filter((s) => winter.includes(s)).length };
   };
-  const christmas = await holidays("2026-12-24", 0);
-  assert.ok(christmas >= 12 && christmas <= 36, `${christmas} of 40`);
-  assert.equal(await holidays("2027-01-10", 100), 0);
+  const eve = await on("2026-12-24", 0);
+  assert.ok(eve.christmas + eve.winter >= 12 && eve.christmas + eve.winter <= 36, JSON.stringify(eve));
+  const after = await on("2026-12-28", 100);
+  assert.equal(after.christmas, 0);
+  assert.ok(after.winter >= 12 && after.winter <= 36, JSON.stringify(after));
+  const january = await on("2027-01-10", 200);
+  assert.equal(january.christmas, 0);
+  assert.ok(january.winter >= 1 && january.winter <= 20, JSON.stringify(january));
+  assert.deepEqual(await on("2027-04-10", 300), { christmas: 0, winter: 0 });
 });
 
 test("a long note saved by the earlier version can still be shortened", async () => {

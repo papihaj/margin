@@ -183,7 +183,7 @@ struct Refused: Error {
 struct Papers {
     let order: [String]
     let everyday: [String]
-    let holiday: [String]
+    let seasonal: [String: [String]]
 
     init(file: URL) throws {
         let text = try String(contentsOf: file, encoding: .utf8)
@@ -197,17 +197,26 @@ struct Papers {
             return (0..<longest).flatMap { at in slugs.compactMap { at < $0.count ? $0[at] : nil } }
         }
         order = mixed(families)
-        everyday = mixed(families.filter { $0.first as? String != "Holiday" })
-        holiday = mixed(families.filter { $0.first as? String == "Holiday" })
+        everyday = mixed(families.filter { !seasons.contains($0.first as? String ?? "") })
+        seasonal = Dictionary(uniqueKeysWithValues: seasons.map { name in (name, mixed(families.filter { $0.first as? String == name })) })
         if everyday.isEmpty { throw Refused(500, "The note designs could not be read.") }
     }
 }
 
-// Out of 5 new websites, how many get a holiday design: most of them over Christmas, a few earlier in December.
-func holidayShare(on day: Date) -> Int {
+// Families that are only used in their season, never in the everyday mix.
+let seasons = ["Christmas", "Winter"]
+
+// Out of 5 new websites, how many get a seasonal design, and from which families.
+// Christmas designs stop after the 25th; winter ones are common until New Year's Day, then rarer until March.
+func season(on day: Date) -> (share: Int, families: [String]) {
     let parts = Calendar(identifier: .gregorian).dateComponents([.month, .day], from: day)
-    if (parts.month == 12 && parts.day! >= 15) || (parts.month == 1 && parts.day! <= 2) { return 3 }
-    return parts.month == 12 ? 1 : 0
+    switch (parts.month!, parts.day!) {
+    case (12, ...14): return (1, ["Christmas", "Winter"])
+    case (12, ...25): return (3, ["Christmas", "Winter"])
+    case (12, _), (1, 1): return (3, ["Winter"])
+    case (1, _), (2, _): return (1, ["Winter"])
+    default: return (0, [])
+    }
 }
 
 func today() -> Date {
@@ -325,7 +334,9 @@ final class Library {
 
     private func pick(for name: String, avoiding sites: [String: Site]) -> String {
         let used = Dictionary(sites.values.map { ($0.style, 1) }, uniquingKeysWith: +)
-        let choices = !papers.holiday.isEmpty && Int.random(in: 0..<5) < holidayShare(on: today()) ? papers.holiday : papers.everyday
+        let now = season(on: today())
+        let seasonal = now.families.flatMap { papers.seasonal[$0] ?? [] }
+        let choices = !seasonal.isEmpty && Int.random(in: 0..<5) < now.share ? seasonal : papers.everyday
         let fewest = choices.map { used[$0, default: 0] }.min()
         let free = choices.filter { used[$0, default: 0] == fewest }
         return free.min { "\(name) \($0)".hashValue < "\(name) \($1)".hashValue } ?? "fold"
