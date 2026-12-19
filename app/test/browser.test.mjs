@@ -783,7 +783,7 @@ test("a site's colour and paper can be changed from the window", async () => {
   await page.getByRole("button", { name: "Use colour #8b6fd6" }).click();
   await wait(500);
   assert.ok((await notes()).every((n) => n.look.accent === "#8b6fd6"));
-  await page.getByRole("button", { name: "Change paper" }).click();
+  await page.locator("#papers-toggle").click();
   await page.getByRole("button", { name: "Receipt", exact: true }).click();
   await wait(500);
   assert.ok((await notes()).every((n) => n.style === "receipt"));
