@@ -1,7 +1,7 @@
 # Chrome Web Store: what to paste into each field
 
 ## Package
-Upload `mock-app/build/margin-extension.zip` (make it with `sh store/package.sh`).
+Upload `app/build/margin-extension.zip` (make it with `sh store/package.sh`).
 
 ## Store listing
 
@@ -15,15 +15,15 @@ Hold Command while you highlight text on a web page. It becomes a sticky note on
 - Hold Command and double-click a blank spot to write your own note
 - Drag notes anywhere and stack them into groups
 - Search and filter by website in the Margin window
-- Deleted notes go to your Mac's Trash
+- Deleted notes go to your Trash or Recycle Bin
 
-IMPORTANT: this extension works only together with the Margin app for Mac (Apple chip, macOS 14 or later). Download it from https://github.com/papihaj/margin
+IMPORTANT: this extension works only together with the free Margin app for Mac (Apple chip, macOS 14 or later) or Windows. Download it from https://joharapurkar.com/margin/
 
-Your notes stay on your Mac. There is no account.
+Your notes stay on your computer. There is no account.
 
 **Category:** Workflow and planning (under Productivity)
 **Language:** English
-**Store icon:** `mock-app/extension/icons/128.png`
+**Store icon:** `app/extension/icons/128.png`
 **Screenshots:** `store/screenshot-1.jpg`, `screenshot-2.jpg`, `screenshot-3.jpg`
 **Small promo tile:** `store/promo-small.jpg`
 **Homepage and support:** https://github.com/papihaj/margin and https://github.com/papihaj/margin/issues
