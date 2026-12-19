@@ -41,7 +41,8 @@ const hidden = () => setting("hidden", false) === true;
 const onTop = () => true;
 const compact = () => false;
 const dark = () => setting("dark", false) === true;
-const tossing = () => !systemPreferences.getAnimationSettings().prefersReducedMotion;
+// Tests set MARGIN_MOTION=on, because a test machine may have Reduce motion turned on.
+const tossing = () => environment.MARGIN_MOTION === "on" || !systemPreferences.getAnimationSettings().prefersReducedMotion;
 const noteSize = () => (Object.hasOwn(Placement.SIZES, settings.size) ? settings.size : "medium");
 
 let routes;

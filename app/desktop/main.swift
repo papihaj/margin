@@ -200,7 +200,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         get { settings.bool(forKey: "dark") }
         set { settings.set(newValue, forKey: "dark") }
     }
-    var tossing: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    // Tests set MARGIN_MOTION=on, because a test machine may have Reduce motion turned on.
+    var tossing: Bool { ProcessInfo.processInfo.environment["MARGIN_MOTION"] == "on" || !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     var size: String {
         get { settings.string(forKey: "size").flatMap { AppDelegate.sizes[$0] == nil ? nil : $0 } ?? "medium" }
         set { settings.set(newValue, forKey: "size") }

@@ -381,7 +381,8 @@ test("a corner keeps the shape, and a side stops at the limits", async () => {
   const [x, y, w, h] = await frame();
   await pull("br", w / 5, -h / 5);
   const bigger = await stored();
-  assert.ok(Math.abs(bigger.scale - 1.2) < 0.01, `${bigger.scale}`);
+  // On a screen without Retina, the drag rounds to whole pixels and can land at 1.19.
+  assert.ok(Math.abs(bigger.scale - 1.2) < 0.015, `${bigger.scale}`);
   assert.deepEqual([bigger.wide, bigger.tall], [before.wide, before.tall]);
   const grown = await frame();
   near(grown.slice(2), sizeOf(bigger.scale, bigger.wide, bigger.tall), "same shape, bigger");
