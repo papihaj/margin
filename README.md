@@ -105,4 +105,4 @@ Have an idea for Margin?
 
 ---
 
-[Privacy policy](PRIVACY.md) · [Notes for developers](app/README.md)
+[Privacy policy](PRIVACY.md) · [Notes for developers](mock-app/README.md)
